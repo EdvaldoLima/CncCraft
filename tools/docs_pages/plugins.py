@@ -51,6 +51,7 @@ GALLERY = [
     ("schneeflocke", "muster", "Snowflake", "The Koch snowflake: every step makes the edge finer."),
     ("zahnrad", "mechanik", "Spur gear (involute)", "A spur gear with involute teeth, a bore and a keyway."),
     ("gear", "mechanik", "Gear", "A gear with straight teeth and a bore."),
+    ("sechskant", "mechanik", "Hexagon (across flats)", "A hexagon by its width across flats, e.g. to hold a nut (M3 5.5 · M4 7 · M5 8 · M6 10 · M8 13 · M10 17 · M12 19 mm), with a bolt hole if you like."),
     ("zahnstange", "mechanik", "Gear rack", "A rack that meshes with an involute gear of the same module."),
     ("ziffernblatt", "mechanik", "Clock face", "A clock face with hour and minute marks and a hole for the movement."),
     ("nema14", "motor", "NEMA 14", "Screw holes and the opening for the centring collar of a NEMA 14 stepper motor, only the openings, with clearance and, if you like, as slots to tension a belt."),

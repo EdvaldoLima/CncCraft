@@ -59,3 +59,19 @@ fn every_plugin_of_the_gallery_draws_whatever_it_is_given() {
         }
     }
 }
+
+#[test]
+fn the_hexagon_is_as_wide_across_its_flats_as_asked() {
+    // #117: a polygon by its width across flats, e.g. to hold a nut
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("gallery").join("sechskant.js");
+    let plugin = Plugin::load(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let values = Values::from([("sw".to_string(), Value::Number(13.0)), ("hole".to_string(), Value::Number(8.4))]);
+    let outlines = plugin.draw(&plugin.worked_out(&values, &board()).unwrap()).unwrap();
+    let ys: Vec<f64> = outlines[0].points.iter().map(|v| v.pos[1]).collect();
+    let across = ys.iter().cloned().fold(f64::MIN, f64::max) - ys.iter().cloned().fold(f64::MAX, f64::min);
+    assert!((across - 13.0).abs() < 1e-9, "flat to flat {across}");
+    assert_eq!(outlines[0].points.len(), 6);
+    assert_eq!(outlines.len(), 2, "with the bolt hole");
+    let plain = plugin.draw(&plugin.worked_out(&Values::from([("hole".to_string(), Value::Number(0.0))]), &board()).unwrap()).unwrap();
+    assert_eq!(plain.len(), 1, "a bore of 0 is no hole");
+}

@@ -1529,5 +1529,10 @@
  "Die Simulation verwerfen: Das Material der Vorschau ist wieder unberührt.": "Discard the simulation: the material in the preview is untouched again.",
  "Die Sprache der Oberfläche und der Hilfe.": "The language of the interface and the help.",
  "Erlaubt: a–z, A–Z, 0–9 und _, zuerst ein Buchstabe": "Allowed: a–z, A–Z, 0–9 and _, a letter first",
- "Erst jeden rot markierten Namen berichtigen: Erlaubt sind a–z, A–Z, 0–9 und _, zuerst ein Buchstabe.": "First correct every name marked red: allowed are a–z, A–Z, 0–9 and _, a letter first."
+ "Erst jeden rot markierten Namen berichtigen: Erlaubt sind a–z, A–Z, 0–9 und _, zuerst ein Buchstabe.": "First correct every name marked red: allowed are a–z, A–Z, 0–9 and _, a letter first.",
+ "Sechskant": "Hexagon",
+ "Ein Sechskant nach Schlüsselweite, z. B. als Aufnahme für eine Mutter (M3 5,5 · M4 7 · M5 8 · M6 10 · M8 13 · M10 17 · M12 19 mm), auf Wunsch mit Bohrung.": "A hexagon by its width across flats, e.g. to hold a nut (M3 5.5 · M4 7 · M5 8 · M6 10 · M8 13 · M10 17 · M12 19 mm), with a bore if you like.",
+ "Schlüsselweite": "Across flats",
+ "von Fläche zu Fläche gemessen": "measured from flat to flat",
+ "0 ohne Loch, z. B. 8.4 für M8": "0 for no hole, e.g. 8.4 for M8"
 }

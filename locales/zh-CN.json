@@ -1529,5 +1529,10 @@
  "Die Simulation verwerfen: Das Material der Vorschau ist wieder unberührt.": "放弃模拟：预览中的材料恢复为未加工状态。",
  "Die Sprache der Oberfläche und der Hilfe.": "界面和帮助的语言。",
  "Erlaubt: a–z, A–Z, 0–9 und _, zuerst ein Buchstabe": "允许：a–z、A–Z、0–9 和 _，以字母开头",
- "Erst jeden rot markierten Namen berichtigen: Erlaubt sind a–z, A–Z, 0–9 und _, zuerst ein Buchstabe.": "请先更正所有标红的名称：允许 a–z、A–Z、0–9 和 _，以字母开头。"
+ "Erst jeden rot markierten Namen berichtigen: Erlaubt sind a–z, A–Z, 0–9 und _, zuerst ein Buchstabe.": "请先更正所有标红的名称：允许 a–z、A–Z、0–9 和 _，以字母开头。",
+ "Sechskant": "六角形",
+ "Ein Sechskant nach Schlüsselweite, z. B. als Aufnahme für eine Mutter (M3 5,5 · M4 7 · M5 8 · M6 10 · M8 13 · M10 17 · M12 19 mm), auf Wunsch mit Bohrung.": "按对边宽度绘制的六角形，例如用作螺母槽（M3 5.5 · M4 7 · M5 8 · M6 10 · M8 13 · M10 17 · M12 19 mm），可选中心孔。",
+ "Schlüsselweite": "对边宽度",
+ "von Fläche zu Fläche gemessen": "从一个平面量到对面平面",
+ "0 ohne Loch, z. B. 8.4 für M8": "0 表示无孔，例如 M8 用 8.4"
 }
