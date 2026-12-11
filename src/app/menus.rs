@@ -131,6 +131,9 @@ impl App {
             ui.close_menu();
         }
         self.menu_item(ui, &t!("Ganze Ansicht"), Action::FitView, true);
+        self.menu_item(ui, &t!("Auf die Auswahl zoomen"), Action::ZoomSelection, true);
+        self.menu_item(ui, &t!("Vergrößern"), Action::ZoomIn, true);
+        self.menu_item(ui, &t!("Verkleinern"), Action::ZoomOut, true);
         // the design follows the system, or is light or dark
         ui.menu_button(t!("Design"), |ui| {
             use crate::theme::Choice;

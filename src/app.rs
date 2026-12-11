@@ -80,7 +80,7 @@ mod project_io;
 mod start_page;
 
 pub(crate) use icons::Icon;
-use icons::{icon_button, icon_button_tip};
+use icons::icon_button_tip;
 use tooltip::{Tip, WithTip};
 use layout::ToolForm;
 
@@ -359,6 +359,8 @@ const LINE_ANGLE_STEP: f64 = 45.0;
 /// The width (screen px) of a selected shape's solid outline (rings and open vectors). A picked or
 /// hovered part of it is drawn at this same width, in another colour — it never gets thicker.
 const SELECTED_OUTLINE_WIDTH: f32 = 2.0;
+/// How much one press of + or - zooms.
+const ZOOM_STEP: f32 = 1.25;
 
 struct Editor {
     tp: Toolpath,
@@ -503,6 +505,10 @@ pub struct App {
     tp_scrolled_for: Vec<Guid>,
     /// The device that scrolled last was a mouse wheel (it zooms), not a trackpad (it pans, #79).
     scroll_by_wheel: bool,
+    /// A left drag begun with Space held, moving the view (#112).
+    space_drag: bool,
+    /// Space, held now, moved the view: letting it go ends no line.
+    space_panned: bool,
     /// The file of an import that could not be found when it was to be read again (shows a notice).
     import_missing: Option<String>,
     /// A DXF file waiting for its unit or its layers to be chosen (the window that asks, #66, #68).
@@ -881,6 +887,8 @@ impl App {
             gcode_overlay: None,
             tp_scrolled_for: Vec::new(),
             scroll_by_wheel: true,
+            space_drag: false,
+            space_panned: false,
             import_missing: None,
             dxf_ask: None,
             plugins_missing: None,
@@ -1974,6 +1982,20 @@ impl App {
         if resp.dragged_by(egui::PointerButton::Middle) || resp.dragged_by(egui::PointerButton::Secondary) {
             self.origin += resp.drag_delta();
         }
+        // Space held: the left button moves the view, as in most drawing programs (#112). A drag
+        // begun so keeps moving it until the button is let go, even if Space is let go first.
+        let space_held = ui.input(|i| i.key_down(egui::Key::Space)) && !ui.ctx().wants_keyboard_input() && !dialogs::any_open(ui.ctx());
+        if space_held && resp.drag_started_by(egui::PointerButton::Primary) {
+            self.space_drag = true;
+        }
+        if self.space_drag {
+            self.origin += resp.drag_delta();
+            self.space_panned = true;
+            if !ui.input(|i| i.pointer.primary_down()) {
+                self.space_drag = false;
+            }
+        }
+        let space_pans = self.space_drag || (space_held && resp.hovered());
         let mouse = resp.hover_pos().map(|p| self.to_mm(p));
         self.mouse_mm = mouse;
 
@@ -2217,6 +2239,9 @@ impl App {
             if ui.input(|i| !i.pointer.any_down()) {
                 self.swallow_press = false;
             }
+        } else if space_pans {
+            // WHY: the left button moves the view now; no tool may take the press as a click or a drag
+            ui.ctx().set_cursor_icon(if self.space_drag { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
         } else {
             let before = (self.edit.selection.clone(), self.parts.clone());
             self.canvas_input(&resp, mouse);
@@ -2875,7 +2900,22 @@ impl App {
             }
         }
         for action in ctx.input(shortcuts::pressed) {
+            // a Space that moved the view (held while dragging) ends no line when let go
+            if action == Action::NextLine && self.space_panned {
+                continue;
+            }
             self.run(action);
+        }
+        if ctx.input(|i| !i.key_down(egui::Key::Space)) {
+            self.space_panned = false;
+        }
+    }
+
+    /// Zoom by `factor` about the middle of the view (+ and - keys): the drawing in 2D, the camera in 3D.
+    fn zoom_step(&mut self, factor: f32) {
+        match self.mode {
+            ViewMode::TwoD => self.zoom_about(self.canvas_rect.center(), factor),
+            ViewMode::ThreeD => self.cam.zoom = (self.cam.zoom * factor).clamp(0.2, 20.0),
         }
     }
 
@@ -2938,6 +2978,9 @@ impl App {
                 self.fitted = false;
                 self.cam = Camera { perspective: self.cam.perspective, ..Camera::default() };
             }
+            Action::ZoomIn => self.zoom_step(ZOOM_STEP),
+            Action::ZoomOut => self.zoom_step(1.0 / ZOOM_STEP),
+            Action::ZoomSelection => self.zoom_to_selection(),
             // WHY a key only goes in: pressed again it stays (as a tool key does); S or Esc leave
             Action::Dimension if self.dim_mode.is_none() => self.toggle_dim_mode(),
             Action::Align if self.align_mode.is_none() => self.toggle_align_mode(),

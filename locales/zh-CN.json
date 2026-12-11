@@ -1549,5 +1549,10 @@
  "Zwei Finger auf dem Trackpad": "触控板上双指滑动",
  "Ansicht verschieben": "平移视图",
  "Trackpad zusammenziehen oder ⌘ + Scrollen": "触控板双指捏合或 ⌘ + 滚动",
- "Zoomen": "缩放"
+ "Zoomen": "缩放",
+ "Zeigt das ganze Werkstück.": "显示整个工件。",
+ "Zeigt die gewählten Formen so groß wie möglich; ohne Auswahl das ganze Werkstück.": "尽可能大地显示所选图形；未选择时显示整个工件。",
+ "Vergrößern": "放大",
+ "Verkleinern": "缩小",
+ "Leertaste + Ziehen": "空格键 + 拖动"
 }

@@ -314,11 +314,6 @@ pub(super) fn icon_button_tip(ui: &mut egui::Ui, icon: Icon, selected: bool, tip
     icon_button_bare(ui, icon, selected).tip(&tip.icon(icon))
 }
 
-/// An icon button: returns the click response, with `tip` on hover.
-pub(super) fn icon_button(ui: &mut egui::Ui, icon: Icon, selected: bool, tip: &str) -> Response {
-    icon_button_tip(ui, icon, selected, super::Tip::new(tip, ""))
-}
-
 fn icon_button_bare(ui: &mut egui::Ui, icon: Icon, selected: bool) -> Response {
     icon_button_sized(ui, icon, selected, BUTTON)
 }

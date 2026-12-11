@@ -224,9 +224,9 @@ ersten Start eine Sicherheitswarnung; ohne Apple-Entwicklerkonto lässt sie sich
 <p>The drawing area shows the workpiece from above: the board with rulers along the top and left edge and the coordinate cross at the origin. The value in the ruler is in the job's unit. A click in the ruler adds a [[hilfslinien|construction line]].</p>
 <h2>Moving around</h2>
 <ul>
-<li><strong>Zoom:</strong> with the mouse wheel, by pinching on the trackpad or with <kbd>⌘</kbd> + scroll – toward the pointer.</li>
-<li><strong>Pan:</strong> swipe with two fingers on the trackpad, or drag with the middle or right mouse button; <kbd>⇧</kbd> + mouse wheel pans sideways.</li>
-<li><strong>Whole view</strong> (<kbd>F4</kbd>): shows the whole workpiece. <strong>Zoom to selection:</strong> shows the selected shapes.</li>
+<li><strong>Zoom:</strong> with the mouse wheel, by pinching on the trackpad or with <kbd>⌘</kbd> + scroll – toward the pointer; <kbd>+</kbd> and <kbd>-</kbd> zoom about the middle of the view.</li>
+<li><strong>Pan:</strong> swipe with two fingers on the trackpad, drag with the middle or right mouse button, or hold <kbd>Space</kbd> and drag; <kbd>⇧</kbd> + mouse wheel pans sideways.</li>
+<li><strong>Whole view</strong> (<kbd>F4</kbd>): shows the whole workpiece. <strong>Zoom to selection</strong> (<kbd>F5</kbd>): shows the selected shapes.</li>
 </ul>
 <h2>The header</h2>
 <p>Above the drawing are two groups of switches:</p>
@@ -248,9 +248,9 @@ ersten Start eine Sicherheitswarnung; ohne Apple-Entwicklerkonto lässt sie sich
 <p>Die Zeichenfläche zeigt das Werkstück von oben: die Platte mit Linealen am oberen und linken Rand und das Koordinatenkreuz am Nullpunkt. Der Wert im Lineal ist in der Einheit des Jobs. Ein Klick ins Lineal legt eine [[hilfslinien|Hilfslinie]] an.</p>
 <h2>Sich bewegen</h2>
 <ul>
-<li><strong>Zoomen:</strong> mit dem Mausrad, mit zwei Fingern auf dem Trackpad zusammen- oder auseinanderziehen oder mit <kbd>⌘</kbd> + Scrollen – zum Zeiger hin.</li>
-<li><strong>Verschieben:</strong> mit zwei Fingern auf dem Trackpad wischen oder mit der mittleren oder rechten Maustaste ziehen; <kbd>⇧</kbd> + Mausrad verschiebt seitwärts.</li>
-<li><strong>Ganze Ansicht</strong> (<kbd>F4</kbd>): zeigt das ganze Werkstück. <strong>Auf die Auswahl zoomen:</strong> zeigt die gewählten Formen.</li>
+<li><strong>Zoomen:</strong> mit dem Mausrad, mit zwei Fingern auf dem Trackpad zusammen- oder auseinanderziehen oder mit <kbd>⌘</kbd> + Scrollen – zum Zeiger hin; <kbd>+</kbd> und <kbd>-</kbd> zoomen um die Mitte der Ansicht.</li>
+<li><strong>Verschieben:</strong> mit zwei Fingern auf dem Trackpad wischen, mit der mittleren oder rechten Maustaste ziehen oder die <kbd>Leertaste</kbd> halten und ziehen; <kbd>⇧</kbd> + Mausrad verschiebt seitwärts.</li>
+<li><strong>Ganze Ansicht</strong> (<kbd>F4</kbd>): zeigt das ganze Werkstück. <strong>Auf die Auswahl zoomen</strong> (<kbd>F5</kbd>): zeigt die gewählten Formen.</li>
 </ul>
 <h2>Die Kopfleiste</h2>
 <p>Über der Zeichnung liegen zwei Gruppen von Schaltern:</p>
@@ -443,7 +443,7 @@ ersten Start eine Sicherheitswarnung; ohne Apple-Entwicklerkonto lässt sie sich
 <table>
 <tr><td><kbd>Enter</kbd></td><td>Finish line</td></tr>
 <tr><td><kbd>Tab</kbd></td><td>Close line</td></tr>
-<tr><td><kbd>Space</kbd></td><td>Finish line and start a new one</td></tr>
+<tr><td><kbd>Space</kbd></td><td>Finish line and start a new one (when let go without dragging)</td></tr>
 <tr><td><kbd>Esc</kbd></td><td>Cancel; also leaves the rotate mode</td></tr>
 </table>
 <h2>Edit and file</h2>
@@ -461,6 +461,8 @@ ersten Start eine Sicherheitswarnung; ohne Apple-Entwicklerkonto lässt sie sich
 <table>
 <tr><td><kbd>F2</kbd> / <kbd>F3</kbd></td><td>2D view / 3D view</td></tr>
 <tr><td><kbd>F4</kbd></td><td>Whole view</td></tr>
+<tr><td><kbd>F5</kbd></td><td>Zoom to selection</td></tr>
+<tr><td><kbd>+</kbd> / <kbd>-</kbd></td><td>Zoom in / out about the middle of the view</td></tr>
 <tr><td><kbd>⌘/</kbd></td><td>The list of shortcuts in the program</td></tr>
 </table>
 <h2>Mouse and keys together</h2>
@@ -469,6 +471,7 @@ ersten Start eine Sicherheitswarnung; ohne Apple-Entwicklerkonto lässt sie sich
 <tr><td><kbd>⇧</kbd> while dragging</td><td>snapping off</td></tr>
 <tr><td><kbd>⌥</kbd> or <kbd>⌃</kbd> while moving</td><td>make a copy</td></tr>
 <tr><td>Two fingers on the trackpad</td><td>pan the view</td></tr>
+<tr><td><kbd>Space</kbd> + drag</td><td>pan the view</td></tr>
 <tr><td>Pinch on the trackpad or <kbd>⌘</kbd> + scroll</td><td>zoom</td></tr>
 <tr><td>Arrow keys</td><td>move the selection or nodes (<kbd>⇧</kbd>: ten times)</td></tr>
 <tr><td><kbd>↑</kbd> <kbd>↓</kbd> in dimension fields</td><td>switch between the fields</td></tr>
@@ -500,7 +503,7 @@ ersten Start eine Sicherheitswarnung; ohne Apple-Entwicklerkonto lässt sie sich
 <table>
 <tr><td><kbd>Enter</kbd></td><td>Linie beenden</td></tr>
 <tr><td><kbd>Tab</kbd></td><td>Linie schließen</td></tr>
-<tr><td><kbd>Leertaste</kbd></td><td>Linie beenden und eine neue beginnen</td></tr>
+<tr><td><kbd>Leertaste</kbd></td><td>Linie beenden und eine neue beginnen (beim Loslassen, wenn nicht gezogen wurde)</td></tr>
 <tr><td><kbd>Esc</kbd></td><td>Abbrechen; verlässt auch den Drehmodus</td></tr>
 </table>
 <h2>Bearbeiten und Datei</h2>
@@ -518,6 +521,8 @@ ersten Start eine Sicherheitswarnung; ohne Apple-Entwicklerkonto lässt sie sich
 <table>
 <tr><td><kbd>F2</kbd> / <kbd>F3</kbd></td><td>2D-Ansicht / 3D-Ansicht</td></tr>
 <tr><td><kbd>F4</kbd></td><td>Ganze Ansicht</td></tr>
+<tr><td><kbd>F5</kbd></td><td>Auf die Auswahl zoomen</td></tr>
+<tr><td><kbd>+</kbd> / <kbd>-</kbd></td><td>Vergrößern / Verkleinern um die Mitte der Ansicht</td></tr>
 <tr><td><kbd>⌘/</kbd></td><td>Die Liste der Tastenkürzel im Programm</td></tr>
 </table>
 <h2>Maus und Tasten zusammen</h2>
@@ -526,6 +531,7 @@ ersten Start eine Sicherheitswarnung; ohne Apple-Entwicklerkonto lässt sie sich
 <tr><td><kbd>⇧</kbd> beim Ziehen</td><td>Einrasten aus</td></tr>
 <tr><td><kbd>⌥</kbd> oder <kbd>⌃</kbd> beim Verschieben</td><td>eine Kopie erstellen</td></tr>
 <tr><td>Zwei Finger auf dem Trackpad</td><td>Ansicht verschieben</td></tr>
+<tr><td><kbd>Leertaste</kbd> + Ziehen</td><td>Ansicht verschieben</td></tr>
 <tr><td>Trackpad zusammenziehen oder <kbd>⌘</kbd> + Scrollen</td><td>zoomen</td></tr>
 <tr><td>Pfeiltasten</td><td>Auswahl oder Knoten verschieben (<kbd>⇧</kbd>: zehnfach)</td></tr>
 <tr><td><kbd>↑</kbd> <kbd>↓</kbd> in Maßfeldern</td><td>zwischen den Feldern wechseln</td></tr>

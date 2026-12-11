@@ -34,6 +34,11 @@ pub(super) enum Action {
     View2D,
     View3D,
     FitView,
+    /// Zoom in or out about the middle of the view (#112).
+    ZoomIn,
+    ZoomOut,
+    /// Zoom so the selection fills the view.
+    ZoomSelection,
     Shortcuts,
     /// The dimension mode: constrain distances.
     Dimension,
@@ -102,6 +107,9 @@ pub(super) const SHORTCUTS: &[Shortcut] = &[
     sc(Action::View2D, Key::F2, false, false, tr!("2D-Ansicht")),
     sc(Action::View3D, Key::F3, false, false, tr!("3D-Ansicht")),
     sc(Action::FitView, Key::F4, false, false, tr!("Ganze Ansicht")),
+    sc(Action::ZoomSelection, Key::F5, false, false, tr!("Auf die Auswahl zoomen")),
+    sc(Action::ZoomIn, Key::Plus, false, false, tr!("Vergrößern")),
+    sc(Action::ZoomOut, Key::Minus, false, false, tr!("Verkleinern")),
     sc(Action::Shortcuts, Key::Slash, true, false, tr!("Diese Liste")),
 ];
 
@@ -111,6 +119,7 @@ pub(super) const WITH_MOUSE: &[(crate::lang::Tr, crate::lang::Tr)] = &[
     (tr!("⇧ beim Ziehen"), tr!("Einrasten aus")),
     (tr!("⌥ oder ⌃ beim Verschieben"), tr!("Kopie erstellen")),
     (tr!("Zwei Finger auf dem Trackpad"), tr!("Ansicht verschieben")),
+    (tr!("Leertaste + Ziehen"), tr!("Ansicht verschieben")),
     (tr!("Trackpad zusammenziehen oder ⌘ + Scrollen"), tr!("Zoomen")),
     (tr!("Pfeiltasten"), tr!("Auswahl oder Knoten verschieben (⇧: zehnfach)")),
     (tr!("↑ ↓ in Maßfeldern"), tr!("Zwischen den Feldern wechseln")),
@@ -121,7 +130,12 @@ impl Shortcut {
     fn pressed(&self, i: &InputState) -> bool {
         // a plain letter key (a tool key like S or D) also works with Shift held, as a capital letter
         let letter = !self.command && !self.shift && self.key.name().chars().count() == 1 && self.key.name().chars().all(|c| c.is_ascii_alphabetic());
-        i.modifiers.command == self.command && (i.modifiers.shift == self.shift || letter) && !i.modifiers.alt && i.key_pressed(self.key)
+        // WHY: on many keyboards + is typed with Shift (⇧= on a US one)
+        let sign = matches!(self.key, Key::Plus | Key::Minus);
+        // WHY on release (#112): Space held down and the mouse dragged moves the view; only a Space
+        // let go without that ends the line (the app drops it after a pan)
+        let hit = if self.key == Key::Space { i.key_released(Key::Space) } else { i.key_pressed(self.key) };
+        i.modifiers.command == self.command && (i.modifiers.shift == self.shift || letter || sign) && !i.modifiers.alt && hit
     }
 
     /// How the keys are written in a menu: "⇧⌘Z" on a Mac, "Strg+Umschalt+Z" elsewhere.
@@ -154,6 +168,8 @@ impl Shortcut {
             Key::Delete => t!("Entf"),
             Key::Backspace => "⌫".to_string(),
             Key::Slash => "/".to_string(),
+            Key::Plus => "+".to_string(),
+            Key::Minus => "-".to_string(),
             k => k.name().to_string(),
         });
         s
@@ -195,6 +211,8 @@ mod tests {
             Key::Delete => vec!["Del", "Entf"],
             Key::Backspace => vec!["⌫"],
             Key::Slash => vec!["/"],
+            Key::Plus => vec!["+"],
+            Key::Minus => vec!["-"],
             _ => vec![s.key.name()],
         };
         let mods = format!("{}{}", if s.shift { "⇧" } else { "" }, if s.command { "⌘" } else { "" });
@@ -261,6 +279,34 @@ mod tests {
         assert_eq!(find(Action::Copy).keys_as(true), "⌘C");
         assert_eq!(find(Action::NodeEdit).keys_as(true), "N");
         assert_eq!(find(Action::Delete).keys_as(true), "Entf");
+    }
+
+    fn key(i: &mut InputState, key: Key, pressed: bool, modifiers: egui::Modifiers) {
+        i.events.push(egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers });
+        i.modifiers = modifiers;
+    }
+
+    #[test]
+    fn plus_zooms_in_with_or_without_shift_and_minus_zooms_out() {
+        let mut i = InputState::default();
+        key(&mut i, Key::Plus, true, egui::Modifiers::SHIFT);
+        assert_eq!(pressed(&i), vec![Action::ZoomIn], "+ typed with Shift, as on a US keyboard");
+        let mut i = InputState::default();
+        key(&mut i, Key::Minus, true, egui::Modifiers::NONE);
+        assert_eq!(pressed(&i), vec![Action::ZoomOut]);
+        let mut i = InputState::default();
+        key(&mut i, Key::Plus, true, egui::Modifiers::COMMAND);
+        assert!(pressed(&i).is_empty(), "⌘+ is egui's zoom of the whole window, not the drawing's");
+    }
+
+    #[test]
+    fn space_ends_the_line_when_it_is_let_go_not_when_it_goes_down() {
+        let mut i = InputState::default();
+        key(&mut i, Key::Space, true, egui::Modifiers::NONE);
+        assert!(pressed(&i).is_empty(), "held down, it may still become a drag of the view");
+        let mut i = InputState::default();
+        key(&mut i, Key::Space, false, egui::Modifiers::NONE);
+        assert_eq!(pressed(&i), vec![Action::NextLine]);
     }
 
     #[test]

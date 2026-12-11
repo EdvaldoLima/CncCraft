@@ -3,7 +3,7 @@
 
 use crate::app::shortcuts::Action;
 use crate::app::toolbar_switch::ToolbarSwitch;
-use crate::app::{icon_button, icon_button_tip, App, Icon, Tip, ViewMode};
+use crate::app::{icon_button_tip, App, Icon, Tip, ViewMode};
 use crate::theme::{hairline, ink};
 use crate::widgets::SlideToggle;
 use egui::{Pos2, Sense, Stroke, Vec2};
@@ -70,10 +70,10 @@ impl App {
                     }
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if icon_button(ui, Icon::ZoomSelection, false, &t!("Auf die Auswahl zoomen")).clicked() {
+                    if icon_button_tip(ui, Icon::ZoomSelection, false, Tip::new(t!("Auf die Auswahl zoomen"), t!("Zeigt die gewählten Formen so groß wie möglich; ohne Auswahl das ganze Werkstück.")).shortcut("F5")).clicked() {
                         self.zoom_to_selection();
                     }
-                    if icon_button(ui, Icon::ZoomFit, false, &t!("Ganze Ansicht")).clicked() {
+                    if icon_button_tip(ui, Icon::ZoomFit, false, Tip::new(t!("Ganze Ansicht"), t!("Zeigt das ganze Werkstück.")).shortcut("F4")).clicked() {
                         self.run(Action::FitView);
                     }
                     // slide toggle: 2D / 3D
@@ -125,7 +125,7 @@ impl App {
     }
 
     /// Zoom the drawing so the selection fills it.
-    fn zoom_to_selection(&mut self) {
+    pub(in crate::app) fn zoom_to_selection(&mut self) {
         let Some((lo, hi)) = selection_bounds(&self.doc.shapes, &self.edit.selection) else {
             self.run(Action::FitView);
             return;
