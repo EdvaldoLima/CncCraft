@@ -2,7 +2,7 @@
 //! with a `read` function that turns the file's bytes into shapes; `FORMATS` lists them, so a new
 //! format is one new file and one line there. Plain logic without a window, so it can be tested.
 
-mod dxf;
+pub mod dxf;
 mod svg;
 
 use shape_edit::Shape;
@@ -22,6 +22,8 @@ pub struct Import {
     pub unit: &'static str,
     /// Kinds of things that were left out, with how many of each.
     pub skipped: Vec<(String, usize)>,
+    /// The layer of each shape (same order as `shapes`); empty for a format without layers.
+    pub layers: Vec<String>,
 }
 
 /// A file format that can be imported.
@@ -48,11 +50,12 @@ pub fn format_of(path: &Path) -> Option<&'static Format> {
     FORMATS.iter().find(|f| f.extensions.contains(&ext.as_str()))
 }
 
-/// Read a file with the reader of its format.
-pub fn read_file(path: &Path) -> Result<(&'static Format, Import), String> {
+/// Read a file with the reader of its format; a DXF as `dxf` says (its unit, the layers left out).
+pub fn read_file_with(path: &Path, dxf: &dxf::Options) -> Result<(&'static Format, Import), String> {
     let format = format_of(path).ok_or_else(|| t!("Dieses Dateiformat kann nicht importiert werden.").to_string())?;
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    Ok((format, (format.read)(&bytes)?))
+    let imp = if format.name == "DXF" { dxf::read_with(&bytes, dxf)? } else { (format.read)(&bytes)? };
+    Ok((format, imp))
 }
 
 #[cfg(test)]
@@ -69,6 +72,6 @@ mod tests {
 
     #[test]
     fn a_missing_file_is_an_error() {
-        assert!(read_file(Path::new("/nicht/da/teil.dxf")).is_err());
+        assert!(read_file_with(Path::new("/nicht/da/teil.dxf"), &dxf::Options::default()).is_err());
     }
 }

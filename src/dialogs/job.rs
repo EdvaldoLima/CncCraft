@@ -177,7 +177,7 @@ fn material_advice(ui: &mut egui::Ui, m: &Material) {
 /// The label at the start of a row, as wide as the others so the fields line up.
 // WHY a label and a gap, not a sized label: a sized one sits lower than the field beside it,
 // a plain one is centred on it like "Start Z"
-fn row_label(ui: &mut egui::Ui, text: &str) {
+pub(super) fn row_label(ui: &mut egui::Ui, text: &str) {
     let width = ui.label(egui::RichText::new(text).color(ink())).rect.width();
     ui.add_space((78.0 - width - ui.spacing().item_spacing.x).max(0.0));
 }

@@ -102,8 +102,68 @@ fn version_name(code: &str) -> String {
     .to_string()
 }
 
-/// Read a DXF file.
-pub fn read(bytes: &[u8]) -> Result<Import, String> {
+/// A layer of a DXF file, as the import dialog lists it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layer {
+    pub name: String,
+    /// How many shapes it gives.
+    pub shapes: usize,
+    /// Switched off in the drawing program.
+    pub off: bool,
+    /// Frozen in the drawing program.
+    pub frozen: bool,
+}
+
+/// What the import dialog needs to know of a file before it is read.
+#[derive(Clone, Debug)]
+pub struct Scan {
+    /// The unit the file names, or `None` when it names none (#66).
+    pub unit: Option<&'static str>,
+    /// The file says it was drawn in imperial measure ($MEASUREMENT), without naming a unit.
+    pub inches_likely: bool,
+    /// The layers that hold something, in the order they first do.
+    pub layers: Vec<Layer>,
+}
+
+/// How to read a file.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Options {
+    /// Millimetres per drawing unit, for a file that names no unit (mm without).
+    pub scale: Option<f64>,
+    /// Layers left out.
+    pub skip: Vec<String>,
+}
+
+/// The unit an $INSUNITS code names, as millimetres per unit and its name; `None` for "no unit"
+/// and for units no part is drawn in (miles, kilometres, light years …).
+fn unit_of(code: i32) -> Option<(f64, &'static str)> {
+    Some(match code {
+        1 => (25.4, "Zoll"),
+        2 => (304.8, "Fuß"),
+        4 => (1.0, "mm"),
+        5 => (10.0, "cm"),
+        6 => (1000.0, "m"),
+        8 => (25.4e-6, "Mikrozoll"),
+        9 => (0.0254, "mil"),
+        10 => (914.4, "Yard"),
+        13 => (0.001, "µm"),
+        14 => (100.0, "dm"),
+        _ => return None,
+    })
+}
+
+/// A file taken apart: what its header says, its layers, blocks and entities.
+struct Parsed {
+    version: String,
+    unit: Option<(f64, &'static str)>,
+    imperial: bool,
+    /// The layer table: name, frozen, off.
+    table: Vec<(String, bool, bool)>,
+    entities: Vec<Rec>,
+    blocks: HashMap<String, Block>,
+}
+
+fn parse(bytes: &[u8]) -> Result<Parsed, String> {
     if bytes.starts_with(b"AutoCAD Binary DXF") {
         return Err(t!("Binäre DXF-Dateien werden nicht gelesen. Bitte als ASCII-DXF (R12 oder R14 und neuer) speichern."));
     }
@@ -118,10 +178,7 @@ pub fn read(bytes: &[u8]) -> Result<Import, String> {
     }
 
     let mut section = String::new();
-    let mut version = String::new();
-    let (mut scale, mut unit) = (1.0, "mm");
-    let mut entities: Vec<Rec> = Vec::new();
-    let mut blocks: HashMap<String, Block> = HashMap::new();
+    let mut out = Parsed { version: String::new(), unit: None, imperial: false, table: Vec::new(), entities: Vec::new(), blocks: HashMap::new() };
     let mut open_block: Option<(String, Block)> = None;
     let mut saw_entities = false;
     for rec in recs {
@@ -130,15 +187,10 @@ pub fn read(bytes: &[u8]) -> Result<Import, String> {
                 section = rec.s(2).unwrap_or("").to_string();
                 match section.as_str() {
                     "HEADER" => {
-                        let var = |name: &str| rec.codes.iter().position(|(c, v)| *c == 9 && v == name).and_then(|i| rec.codes.get(i + 1)).map(|(_, v)| v.clone());
-                        version = var("$ACADVER").map(|v| version_name(&v)).unwrap_or_default();
-                        match var("$INSUNITS").and_then(|v| v.parse::<i32>().ok()) {
-                            Some(1) => (scale, unit) = (25.4, "Zoll"),
-                            Some(2) => (scale, unit) = (304.8, "Fuß"),
-                            Some(5) => (scale, unit) = (10.0, "cm"),
-                            Some(6) => (scale, unit) = (1000.0, "m"),
-                            _ => {}
-                        }
+                        let var = |name: &str| rec.codes.iter().position(|(c, v)| *c == 9 && v == name).and_then(|i| rec.codes.get(i + 1)).map(|(_, v)| v.trim().to_string());
+                        out.version = var("$ACADVER").map(|v| version_name(&v)).unwrap_or_default();
+                        out.unit = var("$INSUNITS").and_then(|v| v.parse::<i32>().ok()).and_then(unit_of);
+                        out.imperial = var("$MEASUREMENT").is_some_and(|v| v == "0");
                     }
                     "ENTITIES" => saw_entities = true,
                     _ => {}
@@ -146,16 +198,20 @@ pub fn read(bytes: &[u8]) -> Result<Import, String> {
             }
             "ENDSEC" => section.clear(),
             "EOF" => break,
+            "LAYER" if section == "TABLES" => {
+                // a negative colour is a layer switched off
+                out.table.push((rec.s(2).unwrap_or("").to_string(), rec.flag(70, 1), rec.num(62, 7.0) < 0.0));
+            }
             "BLOCK" if section == "BLOCKS" => {
                 open_block = Some((rec.s(2).unwrap_or("").to_string(), Block { base: [rec.num(10, 0.0), rec.num(20, 0.0)], recs: Vec::new() }));
             }
             "ENDBLK" => {
                 if let Some((name, block)) = open_block.take() {
-                    blocks.insert(name, block);
+                    out.blocks.insert(name, block);
                 }
             }
             _ => match section.as_str() {
-                "ENTITIES" => entities.push(rec),
+                "ENTITIES" => out.entities.push(rec),
                 "BLOCKS" => {
                     if let Some((_, block)) = &mut open_block {
                         block.recs.push(rec);
@@ -168,10 +224,66 @@ pub fn read(bytes: &[u8]) -> Result<Import, String> {
     if !saw_entities {
         return Err(t!("Das ist keine gültige DXF-Datei (kein ENTITIES-Abschnitt gefunden)."));
     }
+    Ok(out)
+}
 
-    let mut cx = Ctx { blocks: &blocks, skipped: BTreeMap::new() };
+/// Read a DXF file: every layer, a file without a unit in millimetres.
+pub fn read(bytes: &[u8]) -> Result<Import, String> {
+    read_with(bytes, &Options::default())
+}
+
+/// What the import dialog shows of a file: its unit, if it names one, and its layers.
+pub fn scan(bytes: &[u8]) -> Result<Scan, String> {
+    let parsed = parse(bytes)?;
+    let imp = from_parsed(&parsed, &Options::default());
+    let mut layers: Vec<Layer> = Vec::new();
+    // in the order the file first draws on them
+    let mut first: Vec<&str> = Vec::new();
+    for name in &imp.order {
+        if !first.contains(&name.as_str()) {
+            first.push(name);
+        }
+    }
+    for name in first {
+        let (frozen, off) = parsed.table.iter().find(|(n, ..)| n == name).map_or((false, false), |(_, f, o)| (*f, *o));
+        layers.push(Layer { name: name.to_string(), shapes: imp.layers.iter().filter(|l| *l == name).count(), off, frozen });
+    }
+    Ok(Scan { unit: parsed.unit.map(|(_, name)| name), inches_likely: parsed.imperial && parsed.unit.is_none(), layers })
+}
+
+/// Read a DXF file as `opts` say: the layers left out are not read, and a file that names no unit
+/// is read in `opts.scale`.
+pub fn read_with(bytes: &[u8], opts: &Options) -> Result<Import, String> {
+    let parsed = parse(bytes)?;
+    Ok(from_parsed(&parsed, opts).import)
+}
+
+/// What reading gave, and the layers in the order the file draws on them.
+struct Read {
+    import: Import,
+    order: Vec<String>,
+}
+
+impl std::ops::Deref for Read {
+    type Target = Import;
+    fn deref(&self) -> &Import {
+        &self.import
+    }
+}
+
+fn from_parsed(parsed: &Parsed, opts: &Options) -> Read {
+    let mut cx = Ctx { blocks: &parsed.blocks, skipped: BTreeMap::new() };
     let mut prims = Vec::new();
-    convert(&entities, &mut cx, 0, &mut prims);
+    let mut tags = Vec::new();
+    convert(&parsed.entities, &mut cx, 0, None, &mut prims, &mut tags);
+    let order = tags.clone();
+    let (mut prims, tags): (Vec<Prim>, Vec<String>) = prims.into_iter().zip(tags).filter(|(_, layer)| !opts.skip.contains(layer)).unzip();
+    // WHY the unit chosen only for a file without one (#66): one the file names is what it was drawn in
+    let (scale, unit) = parsed.unit.unwrap_or_else(|| match opts.scale {
+        Some(s) if (s - 25.4).abs() < 1e-9 => (s, "Zoll"),
+        Some(s) => (s, "mm"),
+        None => (1.0, "mm"),
+    });
     for prim in &mut prims {
         match prim {
             Prim::Circle { c, r } => {
@@ -181,7 +293,8 @@ pub fn read(bytes: &[u8]) -> Result<Import, String> {
             Prim::Path { pts, .. } => pts.iter_mut().for_each(|p| *p = [p[0] * scale, p[1] * scale]),
         }
     }
-    Ok(Import { shapes: shapes_from(prims), version, unit, skipped: cx.skipped.into_iter().collect() })
+    let (shapes, layers) = shapes_from(prims, tags);
+    Read { import: Import { shapes, layers, version: parsed.version.clone(), unit, skipped: cx.skipped.into_iter().collect() }, order }
 }
 
 fn open(pts: Vec<Pt>) -> Prim {
@@ -197,8 +310,9 @@ fn mirror_x(prims: &mut [Prim]) {
     }
 }
 
-/// Turn entities into curves and circles. `depth` guards against blocks that contain themselves.
-fn convert(recs: &[Rec], cx: &mut Ctx, depth: u8, out: &mut Vec<Prim>) {
+/// Turn entities into curves and circles, each with its layer in `tags`. `depth` guards against
+/// blocks that contain themselves; `outer` is the layer of the INSERT whose block this is.
+fn convert(recs: &[Rec], cx: &mut Ctx, depth: u8, outer: Option<&str>, out: &mut Vec<Prim>, tags: &mut Vec<String>) {
     let mut i = 0;
     while i < recs.len() {
         let rec = &recs[i];
@@ -207,6 +321,12 @@ fn convert(recs: &[Rec], cx: &mut Ctx, depth: u8, out: &mut Vec<Prim>) {
         if rec.flag(67, 1) {
             continue;
         }
+        // WHY: in a block, layer 0 means "the layer of whatever inserts it" (as AutoCAD draws it)
+        let layer = match (rec.s(8).map(str::trim), outer) {
+            (Some("0") | None, Some(outer)) => outer.to_string(),
+            (Some(own), _) => own.to_string(),
+            (None, None) => "0".to_string(),
+        };
         let start = out.len();
         let mut mirrored = rec.num(230, 1.0) < 0.0;
         let at = |a: i32, b: i32| [rec.num(a, 0.0), rec.num(b, 0.0)];
@@ -290,8 +410,8 @@ fn convert(recs: &[Rec], cx: &mut Ctx, depth: u8, out: &mut Vec<Prim>) {
                 let blocks = cx.blocks;
                 match blocks.get(rec.s(2).unwrap_or("")) {
                     Some(block) if depth < 8 => {
-                        let mut inner = Vec::new();
-                        convert(&block.recs, cx, depth + 1, &mut inner);
+                        let (mut inner, mut inner_tags) = (Vec::new(), Vec::new());
+                        convert(&block.recs, cx, depth + 1, Some(&layer), &mut inner, &mut inner_tags);
                         let (sx, sy) = (rec.num(41, 1.0), rec.num(42, 1.0));
                         let (sin, cos) = rec.num(50, 0.0).to_radians().sin_cos();
                         let (cols, rows) = ((rec.num(70, 1.0) as usize).clamp(1, 100), (rec.num(71, 1.0) as usize).clamp(1, 100));
@@ -301,8 +421,9 @@ fn convert(recs: &[Rec], cx: &mut Ctx, depth: u8, out: &mut Vec<Prim>) {
                             for row in 0..rows {
                                 let (u, v) = (col as f64 * dc, row as f64 * dr);
                                 let to = [ins[0] + u * cos - v * sin, ins[1] + u * sin + v * cos];
-                                for prim in &inner {
+                                for (prim, tag) in inner.iter().zip(&inner_tags) {
                                     out.push(place(prim, block.base, [sx, sy], (sin, cos), to));
+                                    tags.push(tag.clone());
                                 }
                             }
                         }
@@ -317,6 +438,7 @@ fn convert(recs: &[Rec], cx: &mut Ctx, depth: u8, out: &mut Vec<Prim>) {
         if mirrored && matches!(rec.kind.as_str(), "CIRCLE" | "ARC" | "LWPOLYLINE" | "POLYLINE" | "INSERT") {
             mirror_x(&mut out[start..]);
         }
+        tags.resize(out.len(), layer);
     }
 }
 
@@ -497,33 +619,44 @@ fn join(open: Vec<Vec<Pt>>) -> Vec<(Vec<Pt>, bool)> {
     out
 }
 
-fn shapes_from(prims: Vec<Prim>) -> Vec<Shape> {
-    let mut shapes = Vec::new();
-    let mut loose: Vec<Vec<Pt>> = Vec::new();
-    for prim in prims {
+/// The shapes the curves and circles make, each with its layer: circles and closed curves as they
+/// come, then the loose ends joined, layer by layer (in the order the layers first come).
+fn shapes_from(prims: Vec<Prim>, tags: Vec<String>) -> (Vec<Shape>, Vec<String>) {
+    let (mut shapes, mut layers) = (Vec::new(), Vec::new());
+    let mut loose: Vec<(String, Vec<Vec<Pt>>)> = Vec::new();
+    for (prim, layer) in prims.into_iter().zip(tags) {
         match prim {
             Prim::Circle { c, r } => {
                 if r > 0.0 {
                     shapes.push(Circle::new(c, r).into());
+                    layers.push(layer);
                 }
             }
             Prim::Path { pts, closed } => {
                 let pts = clean(pts, closed);
                 if closed && pts.len() >= 3 {
                     shapes.push(Path::new(pts, true).into());
+                    layers.push(layer);
                 } else if !closed && pts.len() >= 2 {
-                    loose.push(pts);
+                    match loose.iter_mut().find(|(l, _)| *l == layer) {
+                        Some((_, list)) => list.push(pts),
+                        None => loose.push((layer, vec![pts])),
+                    }
                 }
             }
         }
     }
-    for (pts, closed) in join(loose) {
-        let pts = clean(pts, closed);
-        if pts.len() >= if closed { 3 } else { 2 } {
-            shapes.push(Path::new(pts, closed).into());
+    // WHY by layer (#68): a line on another layer (a dimension, a frame) is not part of the contour
+    for (layer, list) in loose {
+        for (pts, closed) in join(list) {
+            let pts = clean(pts, closed);
+            if pts.len() >= if closed { 3 } else { 2 } {
+                shapes.push(Path::new(pts, closed).into());
+                layers.push(layer.clone());
+            }
         }
     }
-    shapes
+    (shapes, layers)
 }
 
 #[cfg(test)]
@@ -620,6 +753,75 @@ mod tests {
         let imp = read(&file(&header, &line([0.0, 0.0], [2.0, 0.0]), "")).unwrap();
         assert_eq!(imp.unit, "Zoll");
         assert!(near(path(&imp.shapes[0]).0[1], [50.8, 0.0], 1e-9));
+    }
+
+    fn on(layer: &str, entity: String) -> String {
+        entity.replacen("  8\n0\n", &format!("  8\n{layer}\n"), 1)
+    }
+
+    fn layer_table(layers: &[(&str, i32, i32)]) -> String {
+        let entries: String = layers.iter().map(|(name, flags, colour)| format!("  0\nLAYER\n  2\n{name}\n 70\n{flags}\n 62\n{colour}\n")).collect();
+        format!("  0\nSECTION\n  2\nTABLES\n  0\nTABLE\n  2\nLAYER\n{entries}  0\nENDTAB\n  0\nENDSEC\n")
+    }
+
+    #[test]
+    fn a_file_without_a_unit_says_so_and_is_read_in_the_unit_chosen() {
+        // #66: no $INSUNITS (typical for R12): the unit is not known, not silently mm
+        let drawing = file(&version("AC1009"), &line([0.0, 0.0], [2.0, 0.0]), "");
+        let scan = scan(&drawing).unwrap();
+        assert_eq!((scan.unit, scan.inches_likely), (None, false));
+        assert!(near(path(&read(&drawing).unwrap().shapes[0]).0[1], [2.0, 0.0], 1e-9), "read alone: mm, as before");
+        let inches = read_with(&drawing, &Options { scale: Some(25.4), ..Options::default() }).unwrap();
+        assert!(near(path(&inches.shapes[0]).0[1], [50.8, 0.0], 1e-9));
+        // $MEASUREMENT 0 (imperial) without $INSUNITS: still asked, inches suggested
+        let imperial = file(&format!("{}  9\n$MEASUREMENT\n 70\n0\n", version("AC1015")), &line([0.0, 0.0], [2.0, 0.0]), "");
+        assert_eq!((scan_of(&imperial).unit, scan_of(&imperial).inches_likely), (None, true));
+        // a unit the file names is used; one given for an unknown unit is not
+        for (code, unit, mm) in [(4, "mm", 2.0), (14, "dm", 200.0), (9, "mil", 0.0508), (1, "Zoll", 50.8)] {
+            let named = file(&format!("{}  9\n$INSUNITS\n 70\n{code}\n", version("AC1021")), &line([0.0, 0.0], [2.0, 0.0]), "");
+            assert_eq!(scan_of(&named).unit, Some(unit));
+            let imp = read_with(&named, &Options { scale: Some(25.4), ..Options::default() }).unwrap();
+            assert!(near(path(&imp.shapes[0]).0[1], [mm, 0.0], 1e-9), "{code}: {:?}", path(&imp.shapes[0]).0);
+        }
+    }
+
+    fn scan_of(bytes: &[u8]) -> Scan {
+        scan(bytes).unwrap()
+    }
+
+    #[test]
+    fn layers_are_listed_and_only_those_chosen_come_in_each_with_its_layer() {
+        // #68: two lines that meet but lie on different layers, a circle on a third that is off,
+        // and a fourth that is frozen
+        let entities = [
+            on("Kontur", line([0.0, 0.0], [10.0, 0.0])),
+            on("Bohrungen", circle([5.0, 5.0], 1.0)),
+            on("Kontur", line([10.0, 0.0], [10.0, 10.0])),
+            on("Bemaßung", line([10.0, 0.0], [0.0, 10.0])),
+            on("Rahmen", circle([0.0, 0.0], 50.0)),
+        ]
+        .concat();
+        let drawing = format!("{}{}", layer_table(&[("Kontur", 0, 7), ("Bohrungen", 0, -3), ("Bemaßung", 1, 2), ("Leer", 0, 1)]), String::from_utf8(file(&version("AC1015"), &entities, "")).unwrap()).into_bytes();
+        let scan = scan_of(&drawing);
+        let listed: Vec<(&str, usize, bool, bool)> = scan.layers.iter().map(|l| (l.name.as_str(), l.shapes, l.off, l.frozen)).collect();
+        assert_eq!(listed, [("Kontur", 1, false, false), ("Bohrungen", 1, true, false), ("Bemaßung", 1, false, true), ("Rahmen", 1, false, false)], "in the order they first hold something; an empty one is no choice");
+        let all = read(&drawing).unwrap();
+        assert_eq!(all.shapes.len(), 4, "a line on another layer is not joined to the contour");
+        assert_eq!(all.layers.len(), all.shapes.len());
+        let chosen = read_with(&drawing, &Options { skip: vec!["Bemaßung".into(), "Rahmen".into()], ..Options::default() }).unwrap();
+        let mut layers = chosen.layers.clone();
+        layers.sort();
+        assert_eq!(layers, ["Bohrungen", "Kontur"]);
+        let i = chosen.layers.iter().position(|l| l == "Kontur").unwrap();
+        assert_eq!(path(&chosen.shapes[i]).0.len(), 3, "the two lines of the contour are one curve");
+    }
+
+    #[test]
+    fn what_a_block_holds_on_layer_0_takes_the_layer_of_its_insert() {
+        let block = format!("  0\nBLOCK\n  8\n0\n  2\nB\n 10\n0\n 20\n0\n{}{}  0\nENDBLK\n", circle([1.0, 1.0], 1.0), on("Eigen", circle([3.0, 3.0], 1.0)));
+        let insert = "  0\nINSERT\n  8\nTeile\n  2\nB\n 10\n10\n 20\n20\n";
+        let imp = read(&file(&version("AC1014"), insert, &block)).unwrap();
+        assert_eq!(imp.layers, ["Teile", "Eigen"]);
     }
 
     #[test]

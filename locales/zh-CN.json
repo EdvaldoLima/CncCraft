@@ -1535,5 +1535,15 @@
  "Schlüsselweite": "对边宽度",
  "von Fläche zu Fläche gemessen": "从一个平面量到对面平面",
  "0 ohne Loch, z. B. 8.4 für M8": "0 表示无孔，例如 M8 用 8.4",
- "Formel zu tief verschachtelt (höchstens %{max} Ebenen)": "公式嵌套过深（最多 %{max} 层）"
+ "Formel zu tief verschachtelt (höchstens %{max} Ebenen)": "公式嵌套过深（最多 %{max} 层）",
+ "Als CncCraft-Ebenen übernehmen": "作为 CncCraft 图层导入",
+ "Die Datei ist auf Zollmaße eingestellt.": "该文件设置为英制单位。",
+ "Die Datei nennt keine Einheit. In welcher wurde sie gezeichnet?": "该文件未注明单位。它是用哪种单位绘制的？",
+ "Importieren": "导入",
+ "Jede Ebene der Datei kommt auf die gleichnamige Ebene hier; fehlt sie, wird sie angelegt. Sonst kommt alles auf die aktive Ebene.": "文件中的每个图层放到这里同名的图层上；没有的会新建。否则全部放到当前图层。",
+ "Keine": "无",
+ "Liest die Datei so ein.": "按此设置读取文件。",
+ "Mindestens eine Ebene wählen.": "请至少选择一个图层。",
+ "ausgeschaltet": "已关闭",
+ "eingefroren": "已冻结"
 }

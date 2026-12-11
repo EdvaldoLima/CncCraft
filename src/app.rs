@@ -502,6 +502,8 @@ pub struct App {
     tp_scrolled_for: Vec<Guid>,
     /// The file of an import that could not be found when it was to be read again (shows a notice).
     import_missing: Option<String>,
+    /// A DXF file waiting for its unit or its layers to be chosen (the window that asks, #66, #68).
+    dxf_ask: Option<dialogs::DxfAsk>,
     /// The plugins a project just opened needs but that are not there, and how many of its shapes
     /// could not be freed from them (shows a notice).
     plugins_missing: Option<dialogs::PluginsMissing>,
@@ -876,6 +878,7 @@ impl App {
             gcode_overlay: None,
             tp_scrolled_for: Vec::new(),
             import_missing: None,
+            dxf_ask: None,
             plugins_missing: None,
             open_failed: None,
             paste_refused: None,
@@ -3448,6 +3451,7 @@ impl eframe::App for App {
             dialogs::shortcuts::window(ctx, &mut self.shortcuts_open);
         }
         self.import_missing_ui(ctx);
+        self.dxf_import_ui(ctx);
         self.plugins_missing_ui(ctx);
         self.open_failed_ui(ctx);
         self.paste_refused_ui(ctx);

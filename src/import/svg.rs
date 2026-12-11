@@ -27,7 +27,7 @@ pub fn read(bytes: &[u8]) -> Result<Import, String> {
     collect(tree.root(), &place, &mut shapes);
     let (unit, mut skipped) = what_the_file_says(bytes);
     skipped.retain(|(_, n)| *n > 0);
-    Ok(Import { shapes, version: String::new(), unit, skipped })
+    Ok(Import { shapes, version: String::new(), unit, skipped, layers: Vec::new() })
 }
 
 fn collect(group: &usvg::Group, place: &dyn Fn(f32, f32) -> Pt, out: &mut Vec<Shape>) {

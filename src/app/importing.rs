@@ -19,8 +19,10 @@ pub(in crate::app) fn file_dialog() -> rfd::FileDialog {
 /// Read the shapes of a file (`fresh`, as they lie in the file) back into every item that came from
 /// `file`, copies too, each by its number in the file, at the offset it was imported with. The items
 /// keep their ids; one whose number the file no longer has is removed, a number no item has is added.
-/// `new_file` is where the file is now (it may have been looked up again).
-fn reload_items(items: &mut Vec<shape_edit::Item>, file: &str, new_file: &str, format: &str, fresh: &[Shape], mut new_id: impl FnMut() -> Guid) {
+/// `new_file` is where the file is now (it may have been looked up again). `fresh_layers` is the
+/// file's layer of each shape (empty for a format without layers): a shape the file gained goes to
+/// the layer of the program a shape from the same layer of the file is on.
+fn reload_items(items: &mut Vec<shape_edit::Item>, file: &str, new_file: &str, format: &str, fresh: &[Shape], fresh_layers: &[String], mut new_id: impl FnMut() -> Guid) {
     let group: Vec<usize> = (0..items.len()).filter(|&i| items[i].source.as_ref().is_some_and(|s| s.file == file)).collect();
     let Some(&first) = group.first() else { return };
     let (layer, groups) = (items[first].layer, items[first].groups.clone());
@@ -38,12 +40,17 @@ fn reload_items(items: &mut Vec<shape_edit::Item>, file: &str, new_file: &str, f
     let Some(first_placing) = placing_of(&items[first]) else { return };
     let mut present = vec![false; fresh.len()];
     let mut gone = Vec::new();
+    // which layer of the program each layer of the file went to (#68)
+    let mut layer_for: Vec<(&str, u32)> = Vec::new();
     for &i in &group {
         let Some(placing) = placing_of(&items[i]) else { continue };
         let item = &mut items[i];
         let Some(old) = item.source.clone() else { continue };
         if old.index < fresh.len() {
             present[old.index] = true;
+            if let Some(name) = fresh_layers.get(old.index).filter(|n| !layer_for.iter().any(|(m, _)| m == n)) {
+                layer_for.push((name, item.layer));
+            }
             // moved and sized as before: what holds it (its sizes, its relations) still does
             item.shape = placing.apply(&fresh[old.index]);
             item.source = Some(Source { file: new_file.to_string(), format: format.to_string(), was: bounds(&fresh[old.index]), ..old });
@@ -53,12 +60,37 @@ fn reload_items(items: &mut Vec<shape_edit::Item>, file: &str, new_file: &str, f
     }
     for index in (0..fresh.len()).filter(|&k| !present[k]) {
         let mut item = shape_edit::Item::new(new_id(), first_placing.apply(&fresh[index]));
-        item.layer = layer;
+        item.layer = fresh_layers.get(index).and_then(|name| layer_for.iter().find(|(m, _)| m == name)).map_or(layer, |&(_, l)| l);
         item.groups = groups.clone();
-        item.source = Some(Source { turn: first_placing.source.turn, flip: first_placing.source.flip, ..Source::new(new_file, format, index, bounds(&fresh[index])) });
+        item.source = Some(Source { index, was: bounds(&fresh[index]), file: new_file.to_string(), format: format.to_string(), ..first_placing.source.clone() });
         items.push(item);
     }
     items.retain(|s| !gone.contains(&s.id));
+}
+
+/// For each of `names` (the layer in the file of each shape) the vector layer of that name, made
+/// when there is none (#68); one that is locked is not drawn into, a new one is made beside it.
+fn layers_named(layers: &mut crate::layers::Layers, names: &[String]) -> Vec<u32> {
+    // WHY: making the layers for an import is no reason to change which layer is being drawn on
+    let active = layers.active;
+    let mut found: Vec<(&str, u32)> = Vec::new();
+    let mut ids = Vec::new();
+    for name in names {
+        let id = match found.iter().find(|(n, _)| n == name) {
+            Some(&(_, id)) => id,
+            None => {
+                let usable = layers.list.iter().find(|l| l.name.eq_ignore_ascii_case(name) && l.behavior.can_place_vectors() && !l.locked).map(|l| l.id);
+                let id = usable.unwrap_or_else(|| layers.add(name));
+                // a switched-off layer is switched on, so what comes in does not vanish
+                layers.set_visible(id, true);
+                found.push((name, id));
+                id
+            }
+        };
+        ids.push(id);
+    }
+    layers.active = active;
+    ids
 }
 
 /// The bounds of all the shapes together.
@@ -158,9 +190,27 @@ impl App {
         }
     }
 
-    /// Put the shapes of a file into the drawing, selected, each remembering the file.
+    /// Put the shapes of a file into the drawing, selected, each remembering the file. A DXF that
+    /// names no unit or has more than one layer first opens the window that asks how to read it.
     pub(super) fn import_file(&mut self, path: &Path) {
-        let (format, imp) = match import::read_file(path) {
+        if import::format_of(path).is_some_and(|f| f.name == "DXF") {
+            let scan = match std::fs::read(path).map_err(|e| e.to_string()).and_then(|bytes| import::dxf::scan(&bytes)) {
+                Ok(scan) => scan,
+                Err(e) => return self.error_toast(t!("Import fehlgeschlagen: %{e}", e = e)),
+            };
+            // WHY ask only then (#66, #68): a file in a named unit on one layer has nothing to choose
+            if scan.unit.is_none() || scan.layers.len() > 1 {
+                self.dxf_ask = Some(super::dialogs::DxfAsk::new(path, scan, self.doc.job.inches));
+                return;
+            }
+        }
+        self.import_with(path, &import::dxf::Options::default(), false);
+    }
+
+    /// Put the shapes of a file into the drawing as `opts` say; `as_layers`: each on the layer of
+    /// the program named like its layer in the file (made when there is none).
+    pub(in crate::app) fn import_with(&mut self, path: &Path, opts: &import::dxf::Options, as_layers: bool) {
+        let (format, imp) = match import::read_file_with(path, opts) {
             Ok(r) => r,
             Err(e) => return self.error_toast(t!("Import fehlgeschlagen: %{e}", e = e)),
         };
@@ -170,13 +220,17 @@ impl App {
         // into the middle of what is in view (of the plate, without a window)
         let view = self.in_view().unwrap_or(([0.0, 0.0], [self.doc.job.width, self.doc.job.height]));
         let Some(placing) = drawing_bounds(&imp.shapes).map(|b| Placing::into_view(b, view, format.fits_view)) else { return };
-        let source = Source::new(path.to_string_lossy(), format.name, 0, None);
+        let source = Source { unit_mm: opts.scale, skip_layers: opts.skip.clone(), ..Source::new(path.to_string_lossy(), format.name, 0, None) };
         self.push_undo();
+        let layer_of = if as_layers { layers_named(&mut self.doc.layers, &imp.layers) } else { Vec::new() };
         let mut ids = Vec::new();
         for (index, shape) in imp.shapes.iter().enumerate() {
             let id = self.add_shape(placing.apply(shape));
             if let Some(item) = self.doc.shapes.iter_mut().find(|s| s.id == id) {
                 item.source = Some(Source { index, was: bounds(shape), ..source.clone() });
+                if let Some(&layer) = layer_of.get(index) {
+                    item.layer = layer;
+                }
             }
             ids.push(id);
         }
@@ -213,20 +267,19 @@ impl App {
             self.import_missing = Some(file.to_string());
             return;
         }
-        let (format, imp) = match import::read_file(&path) {
+        // read as at the import: in the unit chosen then, without the layers left out then
+        let Some(opts) = self.doc.shapes.iter().find_map(|s| s.source.as_ref().filter(|src| src.file == file)).map(|src| import::dxf::Options { scale: src.unit_mm, skip: src.skip_layers.clone() }) else { return };
+        let (format, imp) = match import::read_file_with(&path, &opts) {
             Ok(r) => r,
             Err(e) => return self.error_toast(t!("Neu laden fehlgeschlagen: %{e}", e = e)),
         };
-        if !self.doc.shapes.iter().any(|s| s.source.as_ref().is_some_and(|src| src.file == file)) {
-            return;
-        }
         if imp.shapes.is_empty() {
             return self.error_toast(t!("Die %{format}-Datei enthält nichts Übernehmbares mehr, die Zeichnung blieb unverändert", format = format.name));
         }
         self.push_undo();
         self.import_missing = None;
         let mut shapes = std::mem::take(&mut self.doc.shapes);
-        reload_items(&mut shapes, file, &path.to_string_lossy(), format.name, &imp.shapes, || self.new_id());
+        reload_items(&mut shapes, file, &path.to_string_lossy(), format.name, &imp.shapes, &imp.layers, || self.new_id());
         self.doc.shapes = shapes;
         self.edit.retain_existing(&self.doc.shapes);
         self.recompute_all();
@@ -262,7 +315,7 @@ mod tests {
     #[test]
     fn a_reload_reads_every_shape_of_the_file_back_by_its_number() {
         let mut items = vec![imported(Guid::from(1), 0, 1.0, "/a.dxf"), imported(Guid::from(2), 1, 2.0, "/a.dxf"), Item::new(Guid::from(3), Circle::new([0.0, 0.0], 9.0)), imported(Guid::from(4), 0, 1.0, "/b.dxf")];
-        reload_items(&mut items, "/a.dxf", "/a.dxf", "DXF", &fresh(&[10.0, 20.0]), || unreachable!());
+        reload_items(&mut items, "/a.dxf", "/a.dxf", "DXF", &fresh(&[10.0, 20.0]), &[], || unreachable!());
         assert_eq!(items.iter().map(|i| i.id).collect::<Vec<_>>(), vec![Guid::from(1), Guid::from(2), Guid::from(3), Guid::from(4)], "ids stay");
         assert_eq!((radius(&items[0]), radius(&items[1])), (10.0, 20.0));
         assert_eq!(radius(&items[2]), 9.0, "a shape of the person's own is left alone");
@@ -285,14 +338,14 @@ mod tests {
         let before = item.shape.clone();
         let mut items = vec![item];
         // the same file again: nothing moves, nothing is stretched
-        reload_items(&mut items, "/l.dxf", "/l.dxf", "DXF", &[ell(100.0)], || unreachable!());
+        reload_items(&mut items, "/l.dxf", "/l.dxf", "DXF", &[ell(100.0)], &[], || unreachable!());
         let close = |a: &Shape, b: &Shape| {
             let (Shape::Path(a), Shape::Path(b)) = (a, b) else { panic!("paths") };
             a.points.iter().zip(&b.points).all(|(p, q)| (p[0] - q[0]).abs() < 1e-9 && (p[1] - q[1]).abs() < 1e-9)
         };
         assert!(close(&items[0].shape, &before), "{:?}\n{:?}", items[0].shape, before);
         // the L got longer in the file (120): turned, it grows upright, its width stays 50
-        reload_items(&mut items, "/l.dxf", "/l.dxf", "DXF", &[ell(120.0)], || unreachable!());
+        reload_items(&mut items, "/l.dxf", "/l.dxf", "DXF", &[ell(120.0)], &[], || unreachable!());
         let (lo, hi) = items[0].shape.bounds().unwrap();
         assert!(((hi[0] - lo[0]) - 50.0).abs() < 1e-9 && ((hi[1] - lo[1]) - 120.0).abs() < 1e-9, "{lo:?} {hi:?}");
     }
@@ -312,7 +365,7 @@ mod tests {
     #[test]
     fn a_copy_is_read_back_too() {
         let mut items = vec![imported(Guid::from(1), 0, 1.0, "/a.dxf"), imported(Guid::from(7), 0, 1.0, "/a.dxf")];
-        reload_items(&mut items, "/a.dxf", "/a.dxf", "DXF", &fresh(&[5.0]), || unreachable!());
+        reload_items(&mut items, "/a.dxf", "/a.dxf", "DXF", &fresh(&[5.0]), &[], || unreachable!());
         assert_eq!(items.len(), 2, "the copy is not taken for a leftover");
         assert!(items.iter().all(|i| radius(i) == 5.0));
     }
@@ -320,12 +373,12 @@ mod tests {
     #[test]
     fn shapes_the_file_lost_go_and_new_ones_come() {
         let mut items = vec![imported(Guid::from(1), 0, 1.0, "/a.dxf"), imported(Guid::from(2), 1, 2.0, "/a.dxf")];
-        reload_items(&mut items, "/a.dxf", "/a.dxf", "DXF", &fresh(&[5.0]), || unreachable!());
+        reload_items(&mut items, "/a.dxf", "/a.dxf", "DXF", &fresh(&[5.0]), &[], || unreachable!());
         assert_eq!(items.iter().map(|i| i.id).collect::<Vec<_>>(), vec![Guid::from(1)], "number 1 is gone from the file");
 
         items[0].groups = vec![Guid::from(5)];
         let mut next = 10;
-        reload_items(&mut items, "/a.dxf", "/a.dxf", "DXF", &fresh(&[5.0, 6.0, 7.0]), || {
+        reload_items(&mut items, "/a.dxf", "/a.dxf", "DXF", &fresh(&[5.0, 6.0, 7.0]), &[], || {
             next += 1;
             Guid::from(next)
         });
@@ -346,10 +399,10 @@ mod tests {
         item.bound = vec![(Dim::Width, "breite".into())];
         let mut items = vec![item];
         // the same file again: nothing changes
-        reload_items(&mut items, "/a.svg", "/a.svg", "SVG", &[square(10.0)], || unreachable!());
+        reload_items(&mut items, "/a.svg", "/a.svg", "SVG", &[square(10.0)], &[], || unreachable!());
         assert_eq!(items[0].shape.bounds(), Some(([50.0, 20.0], [70.0, 40.0])));
         // the square grew to 12 in the file: it grows from where it stands, at the same scale
-        reload_items(&mut items, "/a.svg", "/a.svg", "SVG", &[square(12.0)], || unreachable!());
+        reload_items(&mut items, "/a.svg", "/a.svg", "SVG", &[square(12.0)], &[], || unreachable!());
         assert_eq!(items[0].shape.bounds(), Some(([50.0, 20.0], [74.0, 44.0])));
         assert_eq!(items[0].bound, vec![(Dim::Width, "breite".to_string())], "its width stays tied");
         assert_eq!(items[0].id, Guid::from(1), "so do the relations on it");
@@ -375,9 +428,54 @@ mod tests {
     }
 
     #[test]
+    fn each_layer_of_the_file_goes_to_the_layer_of_its_name_made_when_there_is_none() {
+        let mut layers = crate::layers::Layers::default();
+        let kontur = layers.add("Kontur");
+        let gesperrt = layers.add("Bohrungen");
+        layers.set_locked(gesperrt, true);
+        layers.set_visible(kontur, false);
+        layers.activate(1);
+        let names: Vec<String> = ["kontur", "Text", "kontur", "Bohrungen"].iter().map(|s| s.to_string()).collect();
+        let ids = layers_named(&mut layers, &names);
+        assert_eq!(ids[0], kontur, "found by its name, whatever the case");
+        assert_eq!(ids[2], kontur, "the same layer again");
+        assert!(![1, kontur, gesperrt].contains(&ids[1]), "Text is made");
+        assert_eq!(layers.name(ids[1]), "Text");
+        assert!(ids[3] != gesperrt, "a locked layer is not drawn into");
+        assert!(layers.is_visible(kontur), "a layer that gets shapes is switched on");
+        assert_eq!(layers.active, 1, "the layer drawn on stays the same");
+    }
+
+    #[test]
+    fn a_shape_the_file_gained_goes_to_the_layer_of_the_others_from_its_layer() {
+        let mut items = vec![imported(Guid::from(1), 0, 1.0, "/a.dxf"), imported(Guid::from(2), 1, 2.0, "/a.dxf")];
+        items[0].layer = 4;
+        items[1].layer = 9;
+        let layers: Vec<String> = ["Kontur", "Text", "Text", "Neu"].iter().map(|s| s.to_string()).collect();
+        let mut next = 10;
+        reload_items(&mut items, "/a.dxf", "/a.dxf", "DXF", &fresh(&[1.0, 2.0, 3.0, 4.0]), &layers, || {
+            next += 1;
+            Guid::from(next)
+        });
+        assert_eq!(items.iter().map(|i| i.layer).collect::<Vec<_>>(), vec![4, 9, 9, 4], "a layer of the file not met yet goes where the first shape is");
+    }
+
+    #[test]
+    fn a_shape_the_file_gained_is_read_like_the_others() {
+        let mut items = vec![imported(Guid::from(1), 0, 1.0, "/a.dxf")];
+        if let Some(s) = items[0].source.as_mut() {
+            s.unit_mm = Some(25.4);
+            s.skip_layers = vec!["Maße".into()];
+        }
+        reload_items(&mut items, "/a.dxf", "/a.dxf", "DXF", &fresh(&[1.0, 2.0]), &[], || Guid::from(5));
+        let source = items[1].source.as_ref().unwrap();
+        assert_eq!((source.index, source.unit_mm, source.skip_layers.clone()), (1, Some(25.4), vec!["Maße".to_string()]));
+    }
+
+    #[test]
     fn a_file_found_elsewhere_becomes_the_new_source() {
         let mut items = vec![imported(Guid::from(1), 0, 1.0, "/alt.dxf")];
-        reload_items(&mut items, "/alt.dxf", "/neu/ort.dxf", "DXF", &fresh(&[3.0]), || unreachable!());
+        reload_items(&mut items, "/alt.dxf", "/neu/ort.dxf", "DXF", &fresh(&[3.0]), &[], || unreachable!());
         assert_eq!(items[0].source.as_ref().map(|s| s.file.as_str()), Some("/neu/ort.dxf"));
     }
 }

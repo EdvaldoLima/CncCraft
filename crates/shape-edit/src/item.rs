@@ -32,6 +32,14 @@ pub struct Source {
     /// left ↔ right plus a half turn).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flip: bool,
+    /// Millimetres per drawing unit chosen at the import, for a file that names no unit (#66): a
+    /// reload reads it the same way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_mm: Option<f64>,
+    /// The file's layers left out at the import (#68): a reload leaves them out too, so the shapes
+    /// keep their numbers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skip_layers: Vec<String>,
 }
 
 fn is_zero(v: &f64) -> bool {
@@ -41,7 +49,7 @@ fn is_zero(v: &f64) -> bool {
 impl Source {
     /// A source for shape `index` of `file`, as it lies in the file (bounds `was`).
     pub fn new(file: impl Into<String>, format: impl Into<String>, index: usize, was: Option<[Pt; 2]>) -> Self {
-        Source { file: file.into(), format: format.into(), index, offset: [0.0, 0.0], was, turn: 0.0, flip: false }
+        Source { file: file.into(), format: format.into(), index, offset: [0.0, 0.0], was, turn: 0.0, flip: false, unit_mm: None, skip_layers: Vec::new() }
     }
 
     /// The shape was turned by `deg` (anticlockwise).

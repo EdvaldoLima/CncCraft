@@ -510,9 +510,10 @@ fn dxf_rectangle(lo: Pt, hi: Pt) -> String {
     (0..4).map(|i| dxf_line(corners[i], corners[(i + 1) % 4])).collect()
 }
 
-/// Write a DXF file (R14) with these entities to the temporary folder.
+/// Write a DXF file (R14, in millimetres, so it comes in without the window that asks for the
+/// unit) with these entities to the temporary folder.
 fn write_dxf(name: &str, entities: &str) -> std::path::PathBuf {
-    let text = format!("  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1014\n  0\nENDSEC\n  0\nSECTION\n  2\nENTITIES\n{entities}  0\nENDSEC\n  0\nEOF\n");
+    let text = format!("  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1014\n  9\n$INSUNITS\n 70\n4\n  0\nENDSEC\n  0\nSECTION\n  2\nENTITIES\n{entities}  0\nENDSEC\n  0\nEOF\n");
     let path = std::env::temp_dir().join(format!("cnccraft-selftest-{}-{name}.dxf", std::process::id()));
     std::fs::write(&path, text).expect("a temporary file can be written");
     path

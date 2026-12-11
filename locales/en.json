@@ -1535,5 +1535,15 @@
  "Schlüsselweite": "Across flats",
  "von Fläche zu Fläche gemessen": "measured from flat to flat",
  "0 ohne Loch, z. B. 8.4 für M8": "0 for no hole, e.g. 8.4 for M8",
- "Formel zu tief verschachtelt (höchstens %{max} Ebenen)": "Formula nested too deep (at most %{max} levels)"
+ "Formel zu tief verschachtelt (höchstens %{max} Ebenen)": "Formula nested too deep (at most %{max} levels)",
+ "Als CncCraft-Ebenen übernehmen": "Keep as CncCraft layers",
+ "Die Datei ist auf Zollmaße eingestellt.": "The file is set to imperial measure.",
+ "Die Datei nennt keine Einheit. In welcher wurde sie gezeichnet?": "The file names no unit. Which unit was it drawn in?",
+ "Importieren": "Import",
+ "Jede Ebene der Datei kommt auf die gleichnamige Ebene hier; fehlt sie, wird sie angelegt. Sonst kommt alles auf die aktive Ebene.": "Each layer of the file goes onto the layer of the same name here; one that is missing is created. Otherwise everything goes onto the active layer.",
+ "Keine": "None",
+ "Liest die Datei so ein.": "Reads the file in this way.",
+ "Mindestens eine Ebene wählen.": "Choose at least one layer.",
+ "ausgeschaltet": "switched off",
+ "eingefroren": "frozen"
 }

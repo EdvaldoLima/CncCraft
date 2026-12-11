@@ -8,6 +8,8 @@
 //! program's state like the rest of the interface.
 
 mod about;
+mod dxf_import;
+pub(in crate::app) use dxf_import::DxfAsk;
 mod export;
 mod export_toolpaths;
 mod import_missing;
