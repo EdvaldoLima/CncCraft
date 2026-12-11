@@ -115,7 +115,11 @@ impl App {
             // the window is made
             ui.add_space((ui.available_height() - 30.0 - ui.spacing().item_spacing.y).max(8.0));
             ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(egui::Button::new(RichText::new(t!("Fertig")).color(ink())).min_size(egui::vec2(90.0, 30.0))).clicked() {
+                // WHY (#42): a name the table marks red is not taken over; "Fertig" waits for a
+                // valid one, closing otherwise sets it back to the last valid name
+                let names_ok = self.doc.vars.list.iter().all(|v| name_problem(&v.name, self.doc.vars.list.iter().filter(|w| w.name == v.name).count() > 1).is_none());
+                let done = ui.add_enabled(names_ok, egui::Button::new(RichText::new(t!("Fertig")).color(ink())).min_size(egui::vec2(90.0, 30.0)));
+                if done.tip(&Tip::new(t!("Fertig"), "").when_disabled(t!("Erst jeden rot markierten Namen berichtigen: Erlaubt sind a–z, A–Z, 0–9 und _, zuerst ein Buchstabe."))).clicked() {
                     close = true;
                 }
             });
@@ -131,6 +135,10 @@ impl App {
         }
         if !open || close {
             self.vars_open = false;
+            if invalid_names_back(&mut self.doc.vars.list, &self.vars_committed) {
+                self.vars_dirty = true;
+                self.refresh_vars();
+            }
         }
     }
 }

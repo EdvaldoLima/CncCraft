@@ -129,7 +129,7 @@
 <p>With <strong>New variable</strong> you add a row. Every variable has:</p>
 <table>
 <tr><th>Column</th><th>Meaning</th></tr>
-<tr><td>Name</td><td>The name you use the variable by. It must not be empty, must not start with an underscore and must not occur twice.</td></tr>
+<tr><td>Name</td><td>The name you use the variable by. It starts with a letter and holds only the letters a–z and A–Z, digits and underscores; it must not occur twice. Anything else (an umlaut, a space, a dash) turns the name red, and the line under the field says which characters are allowed. Such a name is not taken over: <strong>OK</strong> and <strong>Done</strong> wait for a valid one, and closing the dialog sets it back to the last valid name.</td></tr>
 <tr><td>Expression</td><td>A number or formula, also using other variables (<code>breite/2 - rand</code>).</td></tr>
 <tr><td>Value</td><td>The computed result – or the error message if the formula does not work out.</td></tr>
 <tr><td>Comment</td><td>A note for yourself.</td></tr>
@@ -146,7 +146,6 @@
 <p>These names are taken; your own variables must not use them.</p>
 <h2>Using variables</h2>
 <p>Type the name into a dimension field, a constraint or a depth in a toolpath. As you type, a suggestion list of matching variables and their value appears under the field (<kbd>↑</kbd> <kbd>↓</kbd> to choose, <kbd>Tab</kbd> or <kbd>Enter</kbd> to accept). More under <a href="../../../../hilfe/Help/page/formeln-in-feldern/index.html">Formulas in dimension fields</a>.</p>
-<div class="tipp"><p>Names with spaces or special characters go in curly braces: <code>{Rand links}</code>.</p></div>
 </article><div class="blaettern"><a href="../../../../hilfe/Help/page/parametrisch-uebersicht/index.html"><small>Back</small>Parametric design – overview</a><a class="weiter" href="../../../../hilfe/Help/page/formeln-in-feldern/index.html"><small>Next</small>Formulas in dimension fields</a></div></main></div><footer class="fuss"><div class="innen">
 <div><strong>CncCraft</strong> · Design, generate toolpaths, mill.</div>
 <div>CncCraft is a standalone, independent re-creation whose layout and handling follow the Spark program by Vectric. “Spark” and “Vectric” are trademarks of their owners; CncCraft has no connection to them. Every text and image on this site was made specifically for CncCraft.</div>

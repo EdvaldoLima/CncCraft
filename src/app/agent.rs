@@ -453,6 +453,10 @@ impl App {
 
     /// Create or change a document variable.
     pub(crate) fn agent_set_variable(&mut self, name: &str, expression: &str) -> Result<String, String> {
+        // the same rule as the name field (#42): a script can't make a name no formula can read
+        if !shape_edit::calc::is_valid_name(name) {
+            return Err(format!("invalid name {name:?}: a variable name starts with a letter and holds only a-z, A-Z, 0-9 and _"));
+        }
         self.push_undo();
         self.doc.vars.set(name, expression);
         self.vars_dirty = true;

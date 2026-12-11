@@ -147,12 +147,14 @@ pub fn is_valid_name(name: &str) -> bool {
 /// A variable name starts with a letter and may not start with `_`
 /// ("Ein Variablenname darf nicht mit _ beginnen", "…muss mit einem Buchstaben beginnen und dann
 /// Buchstaben, Zahlen und Underscores besitzen").
+// WHY ASCII only (#42): a name is read wherever a formula is written, also by the parser byte by
+// byte and in other tools; an umlaut could be named but never used. A dash would read as minus.
 pub fn is_name_start(c: char) -> bool {
-    c.is_alphabetic()
+    c.is_ascii_alphabetic()
 }
 
 pub fn is_name_part(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
+    c.is_ascii_alphanumeric() || c == '_'
 }
 
 struct Parser<'a> {
@@ -329,6 +331,10 @@ mod tests {
         assert!(!is_valid_name("2b"));
         assert!(!is_valid_name(""));
         assert!(!is_valid_name("a b"));
+        // #42: only a–z, A–Z, 0–9 and `_`; an umlaut could be named but not read in a formula
+        assert!(!is_valid_name("höhe") && !is_valid_name("maß") && !is_valid_name("a-b"));
+        assert!(is_valid_name("hoehe") && is_valid_name("B2_x"));
+        assert_eq!(eval("hoehe*2", &vars(&[("hoehe", 4.0)])), Ok(8.0));
     }
 
     #[test]

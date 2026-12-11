@@ -584,10 +584,7 @@
  "Fertig": "Done",
  "Name fehlt": "Name missing",
  "Leerer Dokumentvariablenname": "Empty document variable name",
- "Name beginnt mit _": "Name starts with _",
- "Ein Variablenname darf nicht mit _ beginnen": "A variable name must not start with _",
- "ungültiger Name": "invalid name",
- "Falscher Variablenname eingegeben. Ein Variablenname muss mit einem Buchstaben beginnen und dann Buchstaben, Zahlen oder Unterstriche besitzen.": "Invalid variable name entered. A variable name must start with a letter and then contain letters, digits or underscores.",
+ "Falscher Variablenname eingegeben. Ein Variablenname beginnt mit einem Buchstaben und enthält nur a–z, A–Z, Ziffern und Unterstriche.": "Invalid variable name entered. A variable name starts with a letter and holds only a–z, A–Z, digits and underscores.",
  "Name vergeben": "Name taken",
  "Eine Variable mit diesem Namen ist schon angelegt!": "A variable with this name already exists!",
  "Ausgewählten Vektor im Knotenmodus bearbeiten / zurück": "Edit the selected vector in node mode / back",
@@ -1530,5 +1527,7 @@
  "Die kopierten Elemente stammen aus einem mm-Dokument; dieses Dokument rechnet in Zoll. Einfügen geht nur zwischen Dokumenten mit derselben Einheit.": "The copied elements come from an mm document; this document works in inches. Pasting works only between documents of the same unit.",
  "Einfügen nicht möglich": "Paste not possible",
  "Die Simulation verwerfen: Das Material der Vorschau ist wieder unberührt.": "Discard the simulation: the material in the preview is untouched again.",
- "Die Sprache der Oberfläche und der Hilfe.": "The language of the interface and the help."
+ "Die Sprache der Oberfläche und der Hilfe.": "The language of the interface and the help.",
+ "Erlaubt: a–z, A–Z, 0–9 und _, zuerst ein Buchstabe": "Allowed: a–z, A–Z, 0–9 and _, a letter first",
+ "Erst jeden rot markierten Namen berichtigen: Erlaubt sind a–z, A–Z, 0–9 und _, zuerst ein Buchstabe.": "First correct every name marked red: allowed are a–z, A–Z, 0–9 and _, a letter first."
 }

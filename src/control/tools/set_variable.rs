@@ -18,7 +18,7 @@ impl Tool for SetVariable {
             self.name(),
             "Create or change a document variable: a name and an expression (a number or formula). Shapes and toolpaths bound to it follow.",
             json!({
-                "name": string("The variable's name, e.g. plate_w."),
+                "name": string("The variable's name, e.g. plate_w: a letter first, then only a-z, A-Z, 0-9 and _."),
                 "expression": string("A number or formula, e.g. 120 or plate_w/2."),
             }),
             &["name", "expression"],

@@ -312,7 +312,7 @@ Create or change a document variable: a name and an expression (a number or form
 
 | Parameter | Type | Required | Values | Meaning |
 |---|---|---|---|---|
-| `name` | string | yes |  | The variable's name, e.g. plate_w. |
+| `name` | string | yes |  | The variable's name, e.g. plate_w: a letter first, then only a-z, A-Z, 0-9 and _. |
 | `expression` | string | yes |  | A number or formula, e.g. 120 or plate_w/2. |
 
 *Returns:* Text "NAME = EXPRESSION".

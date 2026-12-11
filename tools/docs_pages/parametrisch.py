@@ -71,7 +71,7 @@ PAGES = [
 <p>With <strong>New variable</strong> you add a row. Every variable has:</p>
 <table>
 <tr><th>Column</th><th>Meaning</th></tr>
-<tr><td>Name</td><td>The name you use the variable by. It must not be empty, must not start with an underscore and must not occur twice.</td></tr>
+<tr><td>Name</td><td>The name you use the variable by. It starts with a letter and holds only the letters a–z and A–Z, digits and underscores; it must not occur twice. Anything else (an umlaut, a space, a dash) turns the name red, and the line under the field says which characters are allowed. Such a name is not taken over: <strong>OK</strong> and <strong>Done</strong> wait for a valid one, and closing the dialog sets it back to the last valid name.</td></tr>
 <tr><td>Expression</td><td>A number or formula, also using other variables (<code>breite/2 - rand</code>).</td></tr>
 <tr><td>Value</td><td>The computed result – or the error message if the formula does not work out.</td></tr>
 <tr><td>Comment</td><td>A note for yourself.</td></tr>
@@ -88,7 +88,6 @@ PAGES = [
 <p>These names are taken; your own variables must not use them.</p>
 <h2>Using variables</h2>
 <p>Type the name into a dimension field, a constraint or a depth in a toolpath. As you type, a suggestion list of matching variables and their value appears under the field (<kbd>↑</kbd> <kbd>↓</kbd> to choose, <kbd>Tab</kbd> or <kbd>Enter</kbd> to accept). More under [[formeln-in-feldern]].</p>
-<div class="tipp"><p>Names with spaces or special characters go in curly braces: <code>{Rand links}</code>.</p></div>
 """,
         "body": """
 <p>Der Knopf <strong>f(x)</strong> neben „Job einrichten“ in der Werkzeugleiste öffnet den Variablen-Dialog.</p>
@@ -97,7 +96,7 @@ PAGES = [
 <p>Mit <strong>Neue Variable</strong> legen Sie eine Zeile an. Jede Variable hat:</p>
 <table>
 <tr><th>Spalte</th><th>Bedeutung</th></tr>
-<tr><td>Name</td><td>Der Name, mit dem Sie die Variable verwenden. Er darf nicht leer sein, nicht mit einem Unterstrich beginnen und nicht doppelt vorkommen.</td></tr>
+<tr><td>Name</td><td>Der Name, mit dem Sie die Variable verwenden. Er beginnt mit einem Buchstaben und enthält nur die Buchstaben a–z und A–Z, Ziffern und Unterstriche; er darf nicht doppelt vorkommen. Alles andere (ein Umlaut, ein Leerzeichen, ein Bindestrich) färbt den Namen rot, und unter dem Feld steht, welche Zeichen erlaubt sind. Ein solcher Name wird nicht übernommen: <strong>OK</strong> und <strong>Fertig</strong> gehen erst mit einem gültigen Namen, und wer den Dialog schließt, bekommt den letzten gültigen Namen zurück.</td></tr>
 <tr><td>Ausdruck</td><td>Eine Zahl oder Formel, auch mit anderen Variablen (<code>breite/2 - rand</code>).</td></tr>
 <tr><td>Wert</td><td>Das ausgerechnete Ergebnis – oder die Fehlermeldung, wenn die Formel nicht aufgeht.</td></tr>
 <tr><td>Kommentar</td><td>Eine Notiz für Sie selbst.</td></tr>
@@ -114,7 +113,6 @@ PAGES = [
 <p>Diese Namen sind vergeben; eigene Variablen dürfen nicht so heißen.</p>
 <h2>Variablen benutzen</h2>
 <p>Tippen Sie den Namen in ein Maßfeld, ein Constraint oder eine Tiefe im Werkzeugweg ein. Während der Eingabe erscheint unter dem Feld eine Vorschlagsliste mit passenden Variablen und ihrem Wert (<kbd>↑</kbd> <kbd>↓</kbd> zum Wählen, <kbd>Tab</kbd> oder <kbd>Enter</kbd> zum Übernehmen). Mehr dazu unter [[formeln-in-feldern]].</p>
-<div class="tipp"><p>Namen mit Leerzeichen oder Sonderzeichen schreiben Sie in geschweiften Klammern: <code>{Rand links}</code>.</p></div>
 """,
     },
     {
@@ -134,7 +132,7 @@ PAGES = [
 <tr><td><code>^</code></td><td>Power (<code>2^3</code> = 8; <code>2^3^2</code> is evaluated from the right)</td></tr>
 <tr><td><code>( )</code></td><td>Brackets</td></tr>
 <tr><td><code>12,5</code> or <code>12.5</code></td><td>Decimal (comma or point)</td></tr>
-<tr><td><code>breite</code>, <code>{Rand links}</code></td><td>Variable ([[variablen]])</td></tr>
+<tr><td><code>breite</code></td><td>Variable ([[variablen]])</td></tr>
 </table>
 <p>Multiplication before addition applies as usual. A <kbd>=</kbd> at the end evaluates the formula at once and replaces it with the number.</p>
 <h2>The document's unit</h2>
@@ -163,7 +161,7 @@ PAGES = [
 <tr><td><code>^</code></td><td>Potenz (<code>2^3</code> = 8; <code>2^3^2</code> wird von rechts gerechnet)</td></tr>
 <tr><td><code>( )</code></td><td>Klammern</td></tr>
 <tr><td><code>12,5</code> oder <code>12.5</code></td><td>Dezimalzahl (Komma oder Punkt)</td></tr>
-<tr><td><code>breite</code>, <code>{Rand links}</code></td><td>Variable ([[variablen]])</td></tr>
+<tr><td><code>breite</code></td><td>Variable ([[variablen]])</td></tr>
 </table>
 <p>Punkt vor Strich gilt wie üblich. Ein <kbd>=</kbd> am Ende rechnet die Formel sofort aus und ersetzt sie durch die Zahl.</p>
 <h2>Die Einheit des Dokuments</h2>

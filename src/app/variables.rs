@@ -181,15 +181,30 @@ pub(in crate::app) fn value_chip(ui: &mut egui::Ui, text: &str, fill: Color32, c
 pub(in crate::app) fn name_problem(name: &str, dup: bool) -> Option<(crate::lang::Tr, crate::lang::Tr)> {
     if name.is_empty() {
         Some((tr!("Name fehlt"), tr!("Leerer Dokumentvariablenname")))
-    } else if name.starts_with('_') {
-        Some((tr!("Name beginnt mit _"), tr!("Ein Variablenname darf nicht mit _ beginnen")))
     } else if !calc::is_valid_name(name) {
-        Some((tr!("ungültiger Name"), tr!("Falscher Variablenname eingegeben. Ein Variablenname muss mit einem Buchstaben beginnen und dann Buchstaben, Zahlen oder Unterstriche besitzen.")))
+        // WHY the allowed characters as the short text (#42): it stands under the field, so what
+        // to type instead is read where the name is typed
+        Some((tr!("Erlaubt: a–z, A–Z, 0–9 und _, zuerst ein Buchstabe"), tr!("Falscher Variablenname eingegeben. Ein Variablenname beginnt mit einem Buchstaben und enthält nur a–z, A–Z, Ziffern und Unterstriche.")))
     } else if dup || FROM_JOB.iter().any(|(n, _)| *n == name) {
         Some((tr!("Name vergeben"), tr!("Eine Variable mit diesem Namen ist schon angelegt!")))
     } else {
         None
     }
+}
+
+/// Set every name that can't be kept back to the last one that was (#42): a name that breaks the
+/// rules or is taken twice is never kept. `committed` holds those names, in the list's order.
+/// Returns whether one was set back.
+pub(in crate::app) fn invalid_names_back(list: &mut [shape_edit::Variable], committed: &[String]) -> bool {
+    // all found first: of two that took the same name, both go back
+    let bad: Vec<usize> = (0..list.len().min(committed.len()))
+        .filter(|&i| list[i].name != committed[i])
+        .filter(|&i| name_problem(&list[i].name, list.iter().filter(|v| v.name == list[i].name).count() > 1).is_some())
+        .collect();
+    for &i in &bad {
+        list[i].name = committed[i].clone();
+    }
+    !bad.is_empty()
 }
 
 /// A value for display: up to three decimals, no trailing zeros.
@@ -201,7 +216,7 @@ pub(in crate::app) fn fmt(v: f64) -> String {
 #[cfg(test)]
 mod tests {
     use shape_edit::Guid;
-    use super::name_problem;
+    use super::{invalid_names_back, name_problem};
     use shape_edit::{Dim, Item, Rect, Variables};
 
     /// A fixed light grey or white in a fill is what made the dialog unreadable in the dark theme
@@ -235,10 +250,26 @@ mod tests {
         assert!(name_problem("breite", false).is_none());
         assert!(name_problem("a_1", false).is_none());
         assert_eq!(name_problem("", false).unwrap().1.key(), "Leerer Dokumentvariablenname");
-        assert_eq!(name_problem("_x", false).unwrap().1.key(), "Ein Variablenname darf nicht mit _ beginnen");
-        assert!(name_problem("2b", false).is_some() && name_problem("a b", false).is_some());
+        // #42: whatever breaks the pattern says under the field which characters a name may hold
+        for bad in ["_x", "2b", "a b", "höhe", "a-b"] {
+            assert_eq!(name_problem(bad, false).unwrap().0.key(), "Erlaubt: a–z, A–Z, 0–9 und _, zuerst ein Buchstabe", "{bad}");
+        }
         assert!(name_problem("breite", true).is_some(), "a second variable with the name");
         assert!(name_problem("platte_b", false).is_some(), "taken by the job");
+    }
+
+    #[test]
+    fn a_name_that_breaks_the_rules_is_not_kept() {
+        let mut vars = Variables::default();
+        for (name, expr) in [("hoehe", "40"), ("breite", "20"), ("tiefe", "5")] {
+            vars.set(name, expr);
+        }
+        let committed: Vec<String> = vars.list.iter().map(|v| v.name.clone()).collect();
+        (vars.list[0].name, vars.list[1].name, vars.list[2].name) = ("höhe".into(), "breite2".into(), "breite2".into());
+        assert!(invalid_names_back(&mut vars.list, &committed));
+        let names: Vec<&str> = vars.list.iter().map(|v| v.name.as_str()).collect();
+        assert_eq!(names, ["hoehe", "breite", "tiefe"], "an invalid or doubled name goes back to the last one kept");
+        assert!(!invalid_names_back(&mut vars.list, &committed), "nothing left to set back");
     }
 
     #[test]

@@ -584,10 +584,7 @@
  "Fertig": "完成",
  "Name fehlt": "缺少名称",
  "Leerer Dokumentvariablenname": "文档变量名为空",
- "Name beginnt mit _": "名称以 _ 开头",
- "Ein Variablenname darf nicht mit _ beginnen": "变量名不能以 _ 开头",
- "ungültiger Name": "名称无效",
- "Falscher Variablenname eingegeben. Ein Variablenname muss mit einem Buchstaben beginnen und dann Buchstaben, Zahlen oder Unterstriche besitzen.": "输入的变量名无效。变量名必须以字母开头，后面只能包含字母、数字或下划线。",
+ "Falscher Variablenname eingegeben. Ein Variablenname beginnt mit einem Buchstaben und enthält nur a–z, A–Z, Ziffern und Unterstriche.": "输入的变量名无效。变量名以字母开头，只能包含 a–z、A–Z、数字和下划线。",
  "Name vergeben": "名称已被占用",
  "Eine Variable mit diesem Namen ist schon angelegt!": "已存在同名变量！",
  "Ausgewählten Vektor im Knotenmodus bearbeiten / zurück": "在节点模式下编辑所选矢量 / 返回",
@@ -1530,5 +1527,7 @@
  "Die kopierten Elemente stammen aus einem mm-Dokument; dieses Dokument rechnet in Zoll. Einfügen geht nur zwischen Dokumenten mit derselben Einheit.": "复制的元素来自 mm 文档；本文档以英寸计算。只能在单位相同的文档之间粘贴。",
  "Einfügen nicht möglich": "无法粘贴",
  "Die Simulation verwerfen: Das Material der Vorschau ist wieder unberührt.": "放弃模拟：预览中的材料恢复为未加工状态。",
- "Die Sprache der Oberfläche und der Hilfe.": "界面和帮助的语言。"
+ "Die Sprache der Oberfläche und der Hilfe.": "界面和帮助的语言。",
+ "Erlaubt: a–z, A–Z, 0–9 und _, zuerst ein Buchstabe": "允许：a–z、A–Z、0–9 和 _，以字母开头",
+ "Erst jeden rot markierten Namen berichtigen: Erlaubt sind a–z, A–Z, 0–9 und _, zuerst ein Buchstabe.": "请先更正所有标红的名称：允许 a–z、A–Z、0–9 和 _，以字母开头。"
 }
