@@ -1563,5 +1563,7 @@
  "Wie die Zeilen eines mehrzeiligen Textes untereinander stehen. Der Text als Ganzes bleibt, wo er ist.": "多行文字各行之间的对齐方式。文字整体位置不变。",
  "Zeichenabstand": "字符间距",
  "Zeilenabstand": "行距",
- "Zusätzlicher Abstand zwischen den Buchstaben, in Prozent der Höhe; unter 0 rücken sie zusammen.": "字母之间额外的间距，以字高的百分比表示；小于 0 时字母靠拢。"
+ "Zusätzlicher Abstand zwischen den Buchstaben, in Prozent der Höhe; unter 0 rücken sie zusammen.": "字母之间额外的间距，以字高的百分比表示；小于 0 时字母靠拢。",
+ "Zeigt das ganze Bild wieder. Hineinzoomen mit dem Mausrad oder zwei auseinandergezogenen Fingern, verschieben durch Ziehen.": "重新显示整幅图像。用鼠标滚轮或双指张开放大，拖动可移动图像。",
+ "Das ganze Bild ist schon zu sehen. Mit dem Mausrad oder zwei auseinandergezogenen Fingern auf dem Trackpad hineinzoomen.": "已显示整幅图像。可用鼠标滚轮或在触控板上双指张开放大。"
 }

@@ -6,7 +6,7 @@ use egui::{Event, MouseWheelUnit, Vec2};
 
 /// What a frame's scroll does to the view.
 #[derive(Debug, PartialEq)]
-pub(super) struct ScrollMove {
+pub(crate) struct ScrollMove {
     /// The factor to zoom by, about the pointer.
     pub zoom: f32,
     /// How far to move the drawing (points).
@@ -16,7 +16,7 @@ pub(super) struct ScrollMove {
 /// Which kind of device scrolled this frame: `Some(true)` a mouse wheel (it scrolls in lines or
 /// pages), `Some(false)` a trackpad, `None` when nothing scrolled. A mouse that scrolls smoothly in
 /// points (a Magic Mouse) counts as a trackpad: it is stroked like one.
-pub(super) fn wheel_scrolled(events: &[Event]) -> Option<bool> {
+pub(crate) fn wheel_scrolled(events: &[Event]) -> Option<bool> {
     events.iter().rev().find_map(|e| match e {
         Event::MouseWheel { unit, .. } => Some(*unit != MouseWheelUnit::Point),
         _ => None,
@@ -26,7 +26,7 @@ pub(super) fn wheel_scrolled(events: &[Event]) -> Option<bool> {
 /// What the smoothed scroll of a frame (`InputState::smooth_scroll_delta`) does. A wheel zooms
 /// with its turns and moves sideways with a sideways scroll (a tilting wheel, or ⇧ + wheel); a
 /// trackpad's two fingers move the drawing both ways, as they move.
-pub(super) fn scroll_move(scroll: Vec2, wheel: bool) -> ScrollMove {
+pub(crate) fn scroll_move(scroll: Vec2, wheel: bool) -> ScrollMove {
     if wheel {
         ScrollMove { zoom: (scroll.y * 0.003).exp(), pan: Vec2::new(scroll.x, 0.0) }
     } else {

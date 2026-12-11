@@ -309,7 +309,7 @@ fn rounded_rect(r: Rect, radius: f32) -> Vec<Pos2> {
 }
 
 /// An icon button with a [`super::Tip`] that shows the button's own icon on its left.
-pub(super) fn icon_button_tip(ui: &mut egui::Ui, icon: Icon, selected: bool, tip: super::Tip) -> Response {
+pub(crate) fn icon_button_tip(ui: &mut egui::Ui, icon: Icon, selected: bool, tip: super::Tip) -> Response {
     use super::WithTip;
     icon_button_bare(ui, icon, selected).tip(&tip.icon(icon))
 }

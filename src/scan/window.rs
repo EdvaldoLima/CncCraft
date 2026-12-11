@@ -111,6 +111,10 @@ pub struct ScanWindow {
     name_missed: bool,
     texture: Option<(egui::TextureHandle, u64)>,
     camera_texture: Option<(egui::TextureHandle, u64)>,
+    /// How far the picture is zoomed in and moved.
+    view: preview::View,
+    /// The device that scrolled last was a mouse wheel (it zooms), not a trackpad (it moves).
+    scroll_by_wheel: bool,
 }
 
 impl ScanWindow {
@@ -143,6 +147,8 @@ impl ScanWindow {
             name_missed: false,
             texture: None,
             camera_texture: None,
+            view: preview::View::default(),
+            scroll_by_wheel: true,
         }
     }
 
@@ -405,8 +411,15 @@ impl ScanWindow {
             });
             let below = footer.as_ref().map_or(0.0, |g| g.size().y + 12.0);
             let room = Vec2::new(width, (ui.available_height() - below).max(200.0));
-            let (rect, resp) = ui.allocate_exact_size(room, Sense::click());
+            let (rect, resp) = ui.allocate_exact_size(room, Sense::click_and_drag());
+            let fitted = self.fitted(rect, &state);
+            if let Some(fitted) = fitted {
+                self.navigate(ui, &resp, fitted);
+            }
             self.picture_ui(ui, rect, &resp, &state, outline);
+            if fitted.is_some() {
+                self.whole_view_button(ui, rect);
+            }
             if let Some(galley) = footer {
                 let at = Pos2::new(rect.center().x - galley.size().x / 2.0, rect.bottom() + 8.0);
                 ui.painter().galley(at, galley, crate::theme::ACCENT);
@@ -419,22 +432,78 @@ impl ScanWindow {
         });
     }
 
+    /// Where the picture lies in `room` when it is shown whole: the sheet's, or without a sheet the
+    /// camera's own; `None` while there is no picture.
+    fn fitted(&self, room: Rect, state: &FeedState) -> Option<Rect> {
+        let size = if self.picture().is_some() {
+            let (lo, hi) = sheet::page();
+            [(hi[0] - lo[0]) as f32, (hi[1] - lo[1]) as f32]
+        } else if let FeedState::Live { picture, .. } = state {
+            [picture.size[0] as f32, picture.size[1] as f32]
+        } else {
+            return None;
+        };
+        Some(preview::fit(room, size).0)
+    }
+
+    /// Zoom and move the picture as in the drawing: the mouse wheel, a pinch or ⌘ + scroll zoom
+    /// toward the pointer, two fingers on a trackpad or a drag with any button move it. A click
+    /// stays a click (it turns the picture or takes a hole out).
+    fn navigate(&mut self, ui: &egui::Ui, resp: &egui::Response, fitted: Rect) {
+        use crate::app::navigation;
+        // WHY every frame: the room changes with the window, and the picture with the step (the
+        // camera's own, then the sheet); the view stays where the picture still fills its room
+        self.view = self.view.moved(Vec2::ZERO, fitted);
+        if resp.hovered() {
+            let (scroll, zoom, at, wheel) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.pointer.hover_pos(), navigation::wheel_scrolled(&i.events)));
+            if let Some(wheel) = wheel {
+                self.scroll_by_wheel = wheel;
+            }
+            let moved = navigation::scroll_move(scroll, self.scroll_by_wheel);
+            self.view = self.view.moved(moved.pan, fitted);
+            if let (Some(at), true) = (at, zoom * moved.zoom != 1.0) {
+                self.view = self.view.zoomed(zoom * moved.zoom, at, fitted);
+            }
+        }
+        if resp.dragged() {
+            self.view = self.view.moved(resp.drag_delta(), fitted);
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
+    }
+
+    /// The button at the picture's top right that shows it whole again, as "Ganze Ansicht" does
+    /// in the drawing.
+    fn whole_view_button(&mut self, ui: &mut egui::Ui, picture: Rect) {
+        let at = Rect::from_min_size(picture.right_top() + Vec2::new(-36.0, 8.0), Vec2::splat(28.0));
+        let whole = self.view.whole();
+        let tip = Tip::new(t!("Ganze Ansicht"), t!("Zeigt das ganze Bild wieder. Hineinzoomen mit dem Mausrad oder zwei auseinandergezogenen Fingern, verschieben durch Ziehen.")).when_disabled(t!("Das ganze Bild ist schon zu sehen. Mit dem Mausrad oder zwei auseinandergezogenen Fingern auf dem Trackpad hineinzoomen."));
+        let clicked = ui.allocate_new_ui(egui::UiBuilder::new().max_rect(at), |ui| {
+            ui.add_enabled_ui(!whole, |ui| crate::app::icons::icon_button_tip(ui, crate::app::Icon::ZoomFit, false, tip).clicked()).inner
+        });
+        if clicked.inner {
+            self.view = preview::View::default();
+        }
+    }
+
     /// The picture: the sheet drawn straight with the outline (a click there takes a hole out on
     /// the still), or, without a sheet, the camera's own, so the person sees what it sees.
     fn picture_ui(&mut self, ui: &egui::Ui, rect: Rect, resp: &egui::Response, state: &FeedState, outline: Option<&Outline>) {
         let ctx = ui.ctx().clone();
         ui.painter().rect_filled(rect, 4.0, crate::theme::field_bg());
+        // zoomed in, the picture is larger than its room: nothing is drawn outside it
+        let painter = ui.painter().with_clip_rect(rect);
         let whole = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
         if let Some(picture) = self.picture().cloned() {
             let tex = preview::texture(&ctx, &mut self.texture, "scan_sheet", picture.number, || egui::ColorImage::from_gray([picture.gray.width, picture.gray.height], &picture.gray.pixels));
             let (lo, hi) = sheet::page();
-            let (shown, k) = preview::fit(rect, [(hi[0] - lo[0]) as f32, (hi[1] - lo[1]) as f32]);
-            preview::paint_turned(&ui.painter().with_clip_rect(rect), tex, shown, k, sheet::middle(), lo, self.turn);
+            let (fitted, k) = preview::fit(rect, [(hi[0] - lo[0]) as f32, (hi[1] - lo[1]) as f32]);
+            let (shown, k) = self.view.apply(fitted, k);
+            preview::paint_turned(&painter, tex, shown, k, sheet::middle(), lo, self.turn);
             let to_screen = |p: Mm| Pos2::new(shown.left() + (p[0] - lo[0]) as f32 * k, shown.top() + (p[1] - lo[1]) as f32 * k);
             if let Some(o) = outline {
-                preview::paint_outline(ui.painter(), o, &to_screen, self.all().map(|t| (t, self.removed_turned())));
+                preview::paint_outline(&painter, o, &to_screen, self.all().map(|t| (t, self.removed_turned())));
                 if let Some(simple) = self.simple() {
-                    preview::paint_joints(ui.painter(), &simple.joints, &to_screen);
+                    preview::paint_joints(&painter, &simple.joints, &to_screen);
                 }
             }
             if self.still.is_some() {
@@ -442,7 +511,7 @@ impl ScanWindow {
                 let hover = resp.hover_pos();
                 let aim = hover.and_then(|at| self.aim_at(to_sheet(at), (EDGE_REACH / k) as f64, outline));
                 if let (Some(aim), Some(at)) = (&aim, hover) {
-                    preview::paint_aim(&ui.painter().with_clip_rect(rect), aim, &to_screen, at);
+                    preview::paint_aim(&painter, aim, &to_screen, at);
                     ctx.set_cursor_icon(aim.cursor());
                 }
                 if let Some(aim) = aim {
@@ -463,8 +532,9 @@ impl ScanWindow {
             match state {
                 FeedState::Live { picture, number } => {
                     let tex = preview::texture(&ctx, &mut self.camera_texture, "scan_camera", *number, || picture.as_ref().clone());
-                    let (shown, _) = preview::fit(rect, [picture.size[0] as f32, picture.size[1] as f32]);
-                    ui.painter().image(tex, shown, whole, Color32::WHITE);
+                    let (fitted, k) = preview::fit(rect, [picture.size[0] as f32, picture.size[1] as f32]);
+                    let (shown, _) = self.view.apply(fitted, k);
+                    painter.image(tex, shown, whole, Color32::WHITE);
                 }
                 FeedState::Starting => drop(ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, t!("Kamera startet …"), egui::FontId::proportional(15.0), muted())),
                 FeedState::Failed(trouble) => drop(ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, &trouble.why, egui::FontId::proportional(15.0), ink())),

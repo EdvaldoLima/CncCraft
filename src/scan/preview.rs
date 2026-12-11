@@ -163,3 +163,78 @@ pub(super) fn fit(room: Rect, size: [f32; 2]) -> (Rect, f32) {
     let k = (room.width() / size[0]).min(room.height() / size[1]);
     (Rect::from_center_size(room.center(), egui::vec2(size[0] * k, size[1] * k)), k)
 }
+
+/// How far the picture is zoomed in at most.
+const MOST: f32 = 40.0;
+
+/// How the picture is zoomed and moved in its room, as in the drawing: zoomed toward the pointer,
+/// moved by dragging. At 1 it is fitted ([`fit`]) and does not move; zoomed in, it is moved only so
+/// far that it still fills the room it fitted.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct View {
+    pub zoom: f32,
+    /// Where the picture's middle is from the room's middle (points).
+    pub shift: egui::Vec2,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        View { zoom: 1.0, shift: egui::Vec2::ZERO }
+    }
+}
+
+impl View {
+    /// Whether the whole picture is in view, as fitted.
+    pub fn whole(&self) -> bool {
+        *self == View::default()
+    }
+
+    /// The picture fitted as `fitted` (with `k` points to a mm), as this view shows it.
+    pub fn apply(&self, fitted: Rect, k: f32) -> (Rect, f32) {
+        (Rect::from_center_size(fitted.center() + self.shift, fitted.size() * self.zoom), k * self.zoom)
+    }
+
+    /// Zoomed by `factor`, the point of the picture under `at` (screen) staying there.
+    pub fn zoomed(self, factor: f32, at: Pos2, fitted: Rect) -> View {
+        let zoom = (self.zoom * factor).clamp(1.0, MOST);
+        let middle = fitted.center() + self.shift;
+        let middle = at + (middle - at) * (zoom / self.zoom);
+        View { zoom, shift: middle - fitted.center() }.kept_in(fitted)
+    }
+
+    /// Moved by `by` (points).
+    pub fn moved(self, by: egui::Vec2, fitted: Rect) -> View {
+        View { shift: self.shift + by, ..self }.kept_in(fitted)
+    }
+
+    /// No edge of the picture comes inside the room it fitted.
+    fn kept_in(self, fitted: Rect) -> View {
+        let room = fitted.size() * (self.zoom - 1.0) / 2.0;
+        View { shift: egui::vec2(self.shift.x.clamp(-room.x, room.x), self.shift.y.clamp(-room.y, room.y)), ..self }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zooming_keeps_the_point_under_the_pointer_and_the_picture_fills_its_room() {
+        let fitted = Rect::from_min_size(Pos2::new(100.0, 50.0), egui::vec2(400.0, 300.0));
+        let at = Pos2::new(200.0, 100.0);
+        let view = View::default().zoomed(4.0, at, fitted);
+        let (shown, k) = view.apply(fitted, 2.0);
+        assert_eq!(k, 8.0);
+        // the point under the pointer: a quarter across, a sixth down the fitted picture
+        let under = |r: Rect| ((at.x - r.left()) / r.width(), (at.y - r.top()) / r.height());
+        let (a, b) = (under(fitted), under(shown));
+        assert!((a.0 - b.0).abs() < 1e-5 && (a.1 - b.1).abs() < 1e-5, "{a:?} {b:?}");
+        // dragged far away, it still covers the room
+        let far = view.moved(egui::vec2(5000.0, -5000.0), fitted).apply(fitted, 2.0).0;
+        assert!(far.contains_rect(fitted), "{far:?}");
+        // zoomed out past fitted, it is fitted again and still
+        let back = view.zoomed(0.01, at, fitted);
+        assert!(back.whole(), "{back:?}");
+        assert!(View::default().moved(egui::vec2(30.0, 0.0), fitted).whole(), "fitted, it does not move");
+    }
+}

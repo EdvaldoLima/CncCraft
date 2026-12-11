@@ -57,7 +57,7 @@ mod layers_ui;
 mod layout;
 mod menus;
 mod menu_drive;
-mod navigation;
+pub(crate) mod navigation;
 mod script;
 mod script_ui;
 mod presenter;
