@@ -71,6 +71,7 @@ impl App {
                 self.image_textures.clear();
                 self.calibrate_mode = None;
                 self.vars_committed.clear();
+                self.var_name_drafts.clear();
                 self.var_events.clear();
                 self.vars_dirty = true;
                 self.add_recent(&path);

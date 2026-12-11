@@ -50,12 +50,17 @@ impl App {
                     self.vars_committed = self.doc.vars.list.iter().map(|v| v.name.clone()).collect();
                 }
                 let mut remove = None;
+                // the names the variables have: a name typed counts only once its field is left (#46)
+                let names: Vec<String> = self.doc.vars.list.iter().map(|v| v.name.clone()).collect();
                 for i in 0..self.doc.vars.list.len() {
-                    let dup = self.doc.vars.list.iter().filter(|v| v.name == self.doc.vars.list[i].name).count() > 1;
-                    let problem = name_problem(&self.doc.vars.list[i].name, dup);
-                    let error = self.doc.derived.vars_resolved.error(&self.doc.vars.list[i].name).map(|e| crate::lang::calc_message(e));
-                    let value = self.doc.derived.vars_resolved.value(&self.doc.vars.list[i].name).map_or_else(|_| "–".into(), fmt);
-                    let mut renamed = false;
+                    let has = names[i].clone();
+                    let mut typed = self.var_name_drafts.get(&has).cloned().unwrap_or_else(|| has.clone());
+                    // a name that breaks the rules from a file (#42) is marked as well
+                    let has_problem = name_problem(&has, names.iter().filter(|n| **n == has).count() > 1);
+                    let problem = if typed == has { has_problem.clone() } else { typed_name(&has, &typed, &names).err() };
+                    let error = self.doc.derived.vars_resolved.error(&has).map(|e| crate::lang::calc_message(e));
+                    let value = self.doc.derived.vars_resolved.value(&has).map_or_else(|_| "–".into(), fmt);
+                    let (mut typing, mut left) = (false, false);
                     let comment = self.doc.vars.list[i].comment.clone();
                     let v = &mut self.doc.vars.list[i];
                     ui.horizontal(|ui| {
@@ -64,33 +69,43 @@ impl App {
                         ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, crate::theme::field_stroke());
                         let expr_w = (ui.available_width() - 120.0 - 86.0 - 26.0 - 12.0 - 4.0 * ui.spacing().item_spacing.x).max(90.0);
                         let name_colour = if problem.is_some() { red } else { ink() };
-                        let name = egui::TextEdit::singleline(&mut v.name).id(Id::new(("variable_name", i))).font(egui::TextStyle::Monospace).text_color(name_colour).hint_text(t!("name")).margin(egui::Margin::symmetric(8.0, 4.0));
+                        let name = egui::TextEdit::singleline(&mut typed).id(Id::new(("variable_name", i))).font(egui::TextStyle::Monospace).text_color(name_colour).hint_text(t!("name")).margin(egui::Margin::symmetric(8.0, 4.0));
                         let name_resp = ui.add_sized([120.0, 28.0], name);
-                        renamed = name_resp.changed();
-                        edited |= renamed;
+                        typing = name_resp.changed();
+                        left = name_resp.lost_focus();
                         if !comment.is_empty() {
-                            name_resp.tip(&Tip::new(v.name.clone(), comment.as_str()));
+                            name_resp.tip(&Tip::new(has.clone(), comment.as_str()));
                         }
                         ui.label(RichText::new("=").color(muted()));
                         let expr = egui::TextEdit::singleline(&mut v.expr).font(egui::TextStyle::Monospace).hint_text(t!("Zahl oder Formel")).margin(egui::Margin::symmetric(8.0, 4.0));
                         edited |= ui.add_sized([expr_w, 28.0], expr).changed();
-                        let failed = problem.is_some() || error.is_some();
+                        let failed = has_problem.is_some() || error.is_some();
                         value_chip(ui, if failed { "–" } else { &value }, chip, if failed { red } else { ink() });
                         if glyph_button(ui, Glyph::Cross).tip(&Tip::new(t!("Variable löschen"), "")).clicked() {
                             remove = Some(i);
                         }
                     });
-                    // a valid new name is passed on to everything that used the old one
-                    if renamed {
-                        let new = self.doc.vars.list[i].name.clone();
-                        let dup = self.doc.vars.list.iter().filter(|v| v.name == new).count() > 1;
-                        let old = self.vars_committed[i].clone();
-                        if name_problem(&new, dup).is_none() && new != old {
-                            self.var_events.push(VarEvent::Renamed { from: old, to: new.clone() });
+                    if typing {
+                        if typed == has {
+                            self.var_name_drafts.remove(&has);
+                        } else {
+                            self.var_name_drafts.insert(has.clone(), typed.clone());
+                        }
+                    }
+                    // WHY on leaving the field (#46): each keystroke renamed every user of the
+                    // variable through each name on the way; a name not valid or taken stays
+                    // typed, with the reason under it, and nothing is renamed
+                    if left {
+                        if let Ok(Some(new)) = typed_name(&has, &typed, &names) {
+                            self.doc.vars.list[i].name = new.clone();
+                            self.var_events.push(VarEvent::Renamed { from: has.clone(), to: new.clone() });
                             self.vars_committed[i] = new;
+                            self.var_name_drafts.remove(&has);
+                            edited = true;
                         }
                     }
                     // what is wrong, under the row it belongs to (the full sentence on hover)
+                    let problem = if typed == has { has_problem } else { typed_name(&has, &typed, &names).err() };
                     match (problem, error) {
                         (Some((short, full)), _) => {
                             ui.label(RichText::new(short).color(red).size(12.0)).tip(&Tip::new(t!("Ungültiger Name"), full));
@@ -102,7 +117,8 @@ impl App {
                     }
                 }
                 if let Some(i) = remove {
-                    self.doc.vars.list.remove(i);
+                    let gone = self.doc.vars.list.remove(i);
+                    self.var_name_drafts.remove(&gone.name);
                     self.var_events.push(VarEvent::Removed(self.vars_committed.remove(i)));
                     edited = true;
                 }
@@ -115,9 +131,11 @@ impl App {
             // the window is made
             ui.add_space((ui.available_height() - 30.0 - ui.spacing().item_spacing.y).max(8.0));
             ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // WHY (#42): a name the table marks red is not taken over; "Fertig" waits for a
-                // valid one, closing otherwise sets it back to the last valid name
-                let names_ok = self.doc.vars.list.iter().all(|v| name_problem(&v.name, self.doc.vars.list.iter().filter(|w| w.name == v.name).count() > 1).is_none());
+                // WHY (#42, #46): a name the table marks red is not taken over; "Fertig" waits for
+                // a valid one, closing drops what was typed and the variable keeps its name
+                let names: Vec<String> = self.doc.vars.list.iter().map(|v| v.name.clone()).collect();
+                let names_ok = names.iter().all(|n| name_problem(n, names.iter().filter(|m| *m == n).count() > 1).is_none())
+                    && self.var_name_drafts.iter().all(|(has, typed)| typed_name(has, typed, &names).is_ok());
                 let done = ui.add_enabled(names_ok, egui::Button::new(RichText::new(t!("Fertig")).color(ink())).min_size(egui::vec2(90.0, 30.0)));
                 if done.tip(&Tip::new(t!("Fertig"), "").when_disabled(t!("Erst jeden rot markierten Namen berichtigen: Erlaubt sind a–z, A–Z, 0–9 und _, zuerst ein Buchstabe."))).clicked() {
                     close = true;
@@ -135,10 +153,8 @@ impl App {
         }
         if !open || close {
             self.vars_open = false;
-            if invalid_names_back(&mut self.doc.vars.list, &self.vars_committed) {
-                self.vars_dirty = true;
-                self.refresh_vars();
-            }
+            // a name typed but not taken over is dropped: the variable keeps the one it has
+            self.var_name_drafts.clear();
         }
     }
 }

@@ -71,7 +71,7 @@ PAGES = [
 <p>With <strong>New variable</strong> you add a row. Every variable has:</p>
 <table>
 <tr><th>Column</th><th>Meaning</th></tr>
-<tr><td>Name</td><td>The name you use the variable by. It starts with a letter and holds only the letters a–z and A–Z, digits and underscores; it must not occur twice. Anything else (an umlaut, a space, a dash) turns the name red, and the line under the field says which characters are allowed. Such a name is not taken over: <strong>OK</strong> and <strong>Done</strong> wait for a valid one, and closing the dialog sets it back to the last valid name.</td></tr>
+<tr><td>Name</td><td>The name you use the variable by. It starts with a letter and holds only the letters a–z and A–Z, digits and underscores; it must not occur twice. A new name is taken over when you leave the field (also with <kbd>Enter</kbd>); everything that uses the variable then uses the new name. A name that is taken, or holds anything else (an umlaut, a space, a dash), is red as you type, and the line under the field says why or which characters are allowed. It is not taken over, also not when you leave the field: <strong>OK</strong> and <strong>Done</strong> wait for a valid one, and closing the dialog keeps the old name.</td></tr>
 <tr><td>Expression</td><td>A number or formula, also using other variables (<code>breite/2 - rand</code>).</td></tr>
 <tr><td>Value</td><td>The computed result – or the error message if the formula does not work out.</td></tr>
 <tr><td>Comment</td><td>A note for yourself.</td></tr>
@@ -96,7 +96,7 @@ PAGES = [
 <p>Mit <strong>Neue Variable</strong> legen Sie eine Zeile an. Jede Variable hat:</p>
 <table>
 <tr><th>Spalte</th><th>Bedeutung</th></tr>
-<tr><td>Name</td><td>Der Name, mit dem Sie die Variable verwenden. Er beginnt mit einem Buchstaben und enthält nur die Buchstaben a–z und A–Z, Ziffern und Unterstriche; er darf nicht doppelt vorkommen. Alles andere (ein Umlaut, ein Leerzeichen, ein Bindestrich) färbt den Namen rot, und unter dem Feld steht, welche Zeichen erlaubt sind. Ein solcher Name wird nicht übernommen: <strong>OK</strong> und <strong>Fertig</strong> gehen erst mit einem gültigen Namen, und wer den Dialog schließt, bekommt den letzten gültigen Namen zurück.</td></tr>
+<tr><td>Name</td><td>Der Name, mit dem Sie die Variable verwenden. Er beginnt mit einem Buchstaben und enthält nur die Buchstaben a–z und A–Z, Ziffern und Unterstriche; er darf nicht doppelt vorkommen. Ein neuer Name wird übernommen, wenn Sie das Feld verlassen (auch mit <kbd>Enter</kbd>); alles, was die Variable benutzt, heißt dann mit. Ist der Name schon vergeben oder enthält er anderes (einen Umlaut, ein Leerzeichen, einen Bindestrich), wird er schon beim Tippen rot, und unter dem Feld steht, warum bzw. welche Zeichen erlaubt sind. Er wird nicht übernommen, auch nicht beim Verlassen des Felds: <strong>OK</strong> und <strong>Fertig</strong> gehen erst mit einem gültigen Namen, und wer den Dialog schließt, behält den alten Namen.</td></tr>
 <tr><td>Ausdruck</td><td>Eine Zahl oder Formel, auch mit anderen Variablen (<code>breite/2 - rand</code>).</td></tr>
 <tr><td>Wert</td><td>Das ausgerechnete Ergebnis – oder die Fehlermeldung, wenn die Formel nicht aufgeht.</td></tr>
 <tr><td>Kommentar</td><td>Eine Notiz für Sie selbst.</td></tr>

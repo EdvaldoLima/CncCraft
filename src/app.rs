@@ -641,6 +641,10 @@ pub struct App {
     /// The names the rest of the document uses for each variable (same order as `vars`): a
     /// name typed in the dialog only counts once it is valid, then users are renamed.
     vars_committed: Vec<String>,
+    /// A name being typed in the variables dialog, by the name the variable has (#46): it is taken
+    /// over when its field is left, if it is valid and free; otherwise it stays, with the reason
+    /// under the field, and the variable keeps its name.
+    var_name_drafts: std::collections::HashMap<String, String>,
     /// A variable just added: its name field takes the cursor (with the name selected).
     new_var: Option<variables::NewVariable>,
     /// The decorations of the 3D view (the view cube).
@@ -953,6 +957,7 @@ impl App {
             var_events: Vec::new(),
             var_log: Vec::new(),
             vars_committed: Vec::new(),
+            var_name_drafts: Default::default(),
             new_var: None,
             view_decos: crate::decorations::view3d::ViewDecorations::default(),
             show_dims: cc.storage.and_then(|s| s.get_string("cnccraft_show_dims")).is_some_and(|v| v == "true"),
@@ -1325,6 +1330,7 @@ impl App {
         self.doc.restore(Document { job, ..Document::default() });
         self.layer_dialog = None;
         self.vars_committed.clear();
+        self.var_name_drafts.clear();
         self.var_events.clear();
         self.vars_dirty = true;
         self.pattern_form = None;
@@ -1677,6 +1683,7 @@ impl App {
         // WHY: the names the variables dialog remembers (to tell a rename) may not be those of the
         // variables put back; it reads them afresh
         self.vars_committed.clear();
+        self.var_name_drafts.clear();
         self.var_events.clear();
         self.edit.retain_existing(&self.doc.shapes);
         // WHY: the shapes went back, the angle turned in the rotate mode with them

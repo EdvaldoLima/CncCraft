@@ -192,19 +192,18 @@ pub(in crate::app) fn name_problem(name: &str, dup: bool) -> Option<(crate::lang
     }
 }
 
-/// Set every name that can't be kept back to the last one that was (#42): a name that breaks the
-/// rules or is taken twice is never kept. `committed` holds those names, in the list's order.
-/// Returns whether one was set back.
-pub(in crate::app) fn invalid_names_back(list: &mut [shape_edit::Variable], committed: &[String]) -> bool {
-    // all found first: of two that took the same name, both go back
-    let bad: Vec<usize> = (0..list.len().min(committed.len()))
-        .filter(|&i| list[i].name != committed[i])
-        .filter(|&i| name_problem(&list[i].name, list.iter().filter(|v| v.name == list[i].name).count() > 1).is_some())
-        .collect();
-    for &i in &bad {
-        list[i].name = committed[i].clone();
+/// What leaving a variable's name field does with the name typed there (#46): `Ok(None)` when it
+/// is the name it has, `Ok(Some(name))` to rename it, or why not (a name that breaks the rules or
+/// is taken, #42): that stays under the field, and nothing is renamed. `names` are the names the
+/// variables have now.
+pub(in crate::app) fn typed_name(has: &str, typed: &str, names: &[String]) -> Result<Option<String>, (crate::lang::Tr, crate::lang::Tr)> {
+    if typed == has {
+        return Ok(None);
     }
-    !bad.is_empty()
+    match name_problem(typed, names.iter().any(|n| n == typed)) {
+        Some(problem) => Err(problem),
+        None => Ok(Some(typed.to_string())),
+    }
 }
 
 /// A value for display: up to three decimals, no trailing zeros.
@@ -216,7 +215,7 @@ pub(in crate::app) fn fmt(v: f64) -> String {
 #[cfg(test)]
 mod tests {
     use shape_edit::Guid;
-    use super::{invalid_names_back, name_problem};
+    use super::{name_problem, typed_name};
     use shape_edit::{Dim, Item, Rect, Variables};
 
     /// A fixed light grey or white in a fill is what made the dialog unreadable in the dark theme
@@ -259,17 +258,15 @@ mod tests {
     }
 
     #[test]
-    fn a_name_that_breaks_the_rules_is_not_kept() {
-        let mut vars = Variables::default();
-        for (name, expr) in [("hoehe", "40"), ("breite", "20"), ("tiefe", "5")] {
-            vars.set(name, expr);
+    fn a_typed_name_is_taken_over_only_when_it_is_valid_and_free() {
+        // #46: what was typed counts when the field is left, and only then
+        let names = vec!["breite".to_string(), "hoehe".to_string()];
+        assert_eq!(typed_name("breite", "breite", &names).ok(), Some(None), "unchanged");
+        assert_eq!(typed_name("breite", "b2", &names).ok(), Some(Some("b2".to_string())));
+        assert_eq!(typed_name("breite", "hoehe", &names).unwrap_err().1.key(), "Eine Variable mit diesem Namen ist schon angelegt!");
+        for bad in ["", "2b", "höhe", "platte_b"] {
+            assert!(typed_name("breite", bad, &names).is_err(), "{bad}");
         }
-        let committed: Vec<String> = vars.list.iter().map(|v| v.name.clone()).collect();
-        (vars.list[0].name, vars.list[1].name, vars.list[2].name) = ("höhe".into(), "breite2".into(), "breite2".into());
-        assert!(invalid_names_back(&mut vars.list, &committed));
-        let names: Vec<&str> = vars.list.iter().map(|v| v.name.as_str()).collect();
-        assert_eq!(names, ["hoehe", "breite", "tiefe"], "an invalid or doubled name goes back to the last one kept");
-        assert!(!invalid_names_back(&mut vars.list, &committed), "nothing left to set back");
     }
 
     #[test]
