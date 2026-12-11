@@ -1534,5 +1534,6 @@
  "Ein Sechskant nach Schlüsselweite, z. B. als Aufnahme für eine Mutter (M3 5,5 · M4 7 · M5 8 · M6 10 · M8 13 · M10 17 · M12 19 mm), auf Wunsch mit Bohrung.": "按对边宽度绘制的六角形，例如用作螺母槽（M3 5.5 · M4 7 · M5 8 · M6 10 · M8 13 · M10 17 · M12 19 mm），可选中心孔。",
  "Schlüsselweite": "对边宽度",
  "von Fläche zu Fläche gemessen": "从一个平面量到对面平面",
- "0 ohne Loch, z. B. 8.4 für M8": "0 表示无孔，例如 M8 用 8.4"
+ "0 ohne Loch, z. B. 8.4 für M8": "0 表示无孔，例如 M8 用 8.4",
+ "Formel zu tief verschachtelt (höchstens %{max} Ebenen)": "公式嵌套过深（最多 %{max} 层）"
 }

@@ -77,6 +77,7 @@ pub fn calc_message(e: &CalcError) -> String {
         CalcError::MissingBrace => t!("Fehlende '}' nach dem Namen der Variablen"),
         CalcError::Cycle(n) => t!("„%{name}“ hängt von sich selbst ab", name = n),
         CalcError::NotFinite => t!("kein endliches Ergebnis"),
+        CalcError::TooDeep => t!("Formel zu tief verschachtelt (höchstens %{max} Ebenen)", max = shape_edit::calc::MAX_DEPTH),
     }
 }
 

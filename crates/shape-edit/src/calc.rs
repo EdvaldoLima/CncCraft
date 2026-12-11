@@ -43,7 +43,14 @@ pub enum CalcError {
     Cycle(String),
     /// The result isn't a finite number (e.g. divide by zero).
     NotFinite,
+    /// Brackets, signs or powers nested more than [`MAX_DEPTH`] deep.
+    TooDeep,
 }
+
+/// How deep a formula may nest: brackets, signs (`--1`) and powers (`2^2^2`) each count one level.
+// WHY (#52): the parser goes one call deeper for each level; without a limit a long enough formula
+// (pasted, or from a script or a file) runs the stack out and the program ends without saving
+pub const MAX_DEPTH: usize = 100;
 
 impl CalcError {
     /// A short plain-language reason (German, as the app speaks).
@@ -54,6 +61,7 @@ impl CalcError {
             CalcError::MissingBrace => "Fehlende '}' nach dem Namen der Variablen".into(),
             CalcError::Cycle(n) => format!("„{n}“ hängt von sich selbst ab"),
             CalcError::NotFinite => "kein endliches Ergebnis".into(),
+            CalcError::TooDeep => format!("Formel zu tief verschachtelt (höchstens {MAX_DEPTH} Ebenen)"),
         }
     }
 }
@@ -76,7 +84,7 @@ pub fn eval_len(text: &str, vars: &dyn Lookup) -> Result<f64, CalcError> {
 /// calculators) and spaces are ignored; a comma counts as a decimal point.
 pub fn eval(text: &str, vars: &dyn Lookup) -> Result<f64, CalcError> {
     let cleaned: String = text.trim().trim_end_matches('=').chars().filter(|c| !c.is_whitespace()).map(|c| if c == ',' { '.' } else { c }).collect();
-    let mut p = Parser { s: cleaned.as_bytes(), i: 0, vars };
+    let mut p = Parser { s: cleaned.as_bytes(), i: 0, depth: 0, vars };
     let v = p.sum()?;
     if p.i != p.s.len() {
         return Err(CalcError::Syntax);
@@ -160,6 +168,8 @@ pub fn is_name_part(c: char) -> bool {
 struct Parser<'a> {
     s: &'a [u8],
     i: usize,
+    /// How many brackets, signs and powers deep the parser is now.
+    depth: usize,
     vars: &'a dyn Lookup,
 }
 
@@ -174,6 +184,17 @@ impl Parser<'_> {
             self.i += 1;
         }
         hit
+    }
+
+    /// Work out `part` one level deeper, or fail when that is deeper than [`MAX_DEPTH`].
+    fn nested(&mut self, part: impl FnOnce(&mut Self) -> Result<f64, CalcError>) -> Result<f64, CalcError> {
+        if self.depth >= MAX_DEPTH {
+            return Err(CalcError::TooDeep);
+        }
+        self.depth += 1;
+        let v = part(self);
+        self.depth -= 1;
+        v
     }
 
     fn sum(&mut self) -> Result<f64, CalcError> {
@@ -207,20 +228,20 @@ impl Parser<'_> {
     fn power(&mut self) -> Result<f64, CalcError> {
         let base = self.unary()?;
         if self.eat(b'^') {
-            return Ok(base.powf(self.power()?));
+            return Ok(base.powf(self.nested(Self::power)?));
         }
         Ok(base)
     }
 
     fn unary(&mut self) -> Result<f64, CalcError> {
         if self.eat(b'-') {
-            return Ok(-self.unary()?);
+            return Ok(-self.nested(Self::unary)?);
         }
         if self.eat(b'+') {
-            return self.unary();
+            return self.nested(Self::unary);
         }
         if self.eat(b'(') {
-            let v = self.sum()?;
+            let v = self.nested(Self::sum)?;
             return self.eat(b')').then_some(v).ok_or(CalcError::Syntax);
         }
         // {name}: a document variable written out as one, so it reads apart from the arithmetic;
@@ -298,6 +319,18 @@ mod tests {
         assert_eq!(evaluate("1+"), None);
         // a bare name with no variables is unknown, not a number
         assert_eq!(evaluate("abc"), None);
+    }
+
+    #[test]
+    fn a_formula_nested_deeper_than_allowed_is_an_error_not_a_crash() {
+        // #52: each bracket, sign and power went one call deeper; thousands of them ran the stack out
+        let brackets = |n: usize| format!("{}1{}", "(".repeat(n), ")".repeat(n));
+        assert_eq!(evaluate(&brackets(MAX_DEPTH)), Some(1.0));
+        assert_eq!(eval(&brackets(MAX_DEPTH + 1), &NoVars), Err(CalcError::TooDeep));
+        for deep in [brackets(100_000), format!("{}1", "-".repeat(100_000)), format!("{}2", "2^".repeat(100_000))] {
+            assert_eq!(eval(&deep, &NoVars), Err(CalcError::TooDeep));
+        }
+        assert_eq!(CalcError::TooDeep.message(), format!("Formel zu tief verschachtelt (höchstens {MAX_DEPTH} Ebenen)"));
     }
 
     #[test]
