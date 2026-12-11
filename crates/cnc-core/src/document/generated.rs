@@ -56,8 +56,11 @@ impl Document {
     pub fn redraw_plugin(&mut self, key: &str) {
         for (id, g) in self.all_generated() {
             if g.plugin == key {
-                if let Err(problem) = self.set_generated_values(id, g.values) {
-                    self.derived.plugin_problems.insert(id, (None, problem));
+                if let Err(problem) = self.set_generated_values(id, g.values.clone()) {
+                    // WHY with the values it failed with: those are the ones the shape is drawn
+                    // with, and `sync_generated` keeps a problem with exactly them (#45)
+                    let tried = self.derived.plugins.get(key).and_then(|p| p.worked_out(&g.values, &self.derived.vars_resolved).ok());
+                    self.derived.plugin_problems.insert(id, (tried, problem));
                 }
             }
         }
@@ -85,8 +88,9 @@ impl Document {
                 }
             };
             if g.drawn.iter().all(|(k, v)| values.get(k).is_none_or(|now| now == v)) {
-                // back to what is drawn: a problem with other values is over
-                if self.derived.plugin_problems.get(&id).is_some_and(|(tried, _)| tried.is_some()) {
+                // back to what is drawn: a problem with other values, or with a formula that works
+                // out again, is over (#45); one the plugin has with exactly these values stays
+                if self.derived.plugin_problems.get(&id).is_some_and(|(tried, _)| tried.as_ref() != Some(&values)) {
                     self.derived.plugin_problems.remove(&id);
                 }
                 continue;
@@ -376,6 +380,34 @@ mod tests {
             assert!(near(ends(&doc), (-half, half)), "{value}");
         }
         assert!(doc.derived.plugin_problems.is_empty(), "back to what is drawn");
+    }
+
+    #[test]
+    fn a_formula_that_fails_and_comes_back_to_what_is_drawn_leaves_no_problem() {
+        // #45: the variable's expression cleared (an error), then typed again as it was
+        let mut doc = doc();
+        doc.vars.set("b", "30");
+        doc.settle();
+        let id = doc.add_generated("plate", width(Value::formula("b")), [0.0, 0.0]).unwrap();
+        doc.vars.set("b", "");
+        doc.settle();
+        assert!(doc.derived.plugin_problems.contains_key(&id), "the formula can't be worked out");
+        doc.vars.set("b", "30");
+        doc.settle();
+        assert!(doc.derived.plugin_problems.is_empty(), "back to what is drawn: {:?}", doc.derived.plugin_problems);
+        assert!(near(ends(&doc), (-15.0, 15.0)));
+    }
+
+    #[test]
+    fn an_edited_plugin_that_fails_with_the_values_drawn_keeps_saying_so() {
+        let mut doc = doc();
+        let id = doc.add_generated("plate", Values::new(), [0.0, 0.0]).unwrap();
+        let failing = PLATE.replace("if (width === 13)", "if (width === 40)");
+        std::sync::Arc::make_mut(&mut doc.derived.plugins).insert("plate".into(), Plugin::load(&failing).unwrap());
+        doc.redraw_plugin("plate");
+        doc.settle();
+        assert!(doc.derived.plugin_problems.contains_key(&id), "the plugin fails with the very values the shape is drawn with");
+        assert!(near(ends(&doc), (-20.0, 20.0)), "the shape stays as it was");
     }
 
     #[test]
