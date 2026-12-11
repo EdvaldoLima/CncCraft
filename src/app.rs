@@ -314,6 +314,29 @@ struct Drawing {
 /// Arrow keys move the selection (or the picked node) by this much; with Shift by the larger step.
 const NUDGE_STEP: f64 = 1.0; // estimated
 const NUDGE_STEP_BIG: f64 = 10.0; // estimated
+
+/// How far an arrow key moves the selection with `modifiers` held: ten times as far with ⇧ alone.
+fn nudge_step(modifiers: egui::Modifiers) -> f64 {
+    if modifiers.shift && !modifiers.command {
+        NUDGE_STEP_BIG
+    } else {
+        NUDGE_STEP
+    }
+}
+
+#[cfg(test)]
+mod nudge_tests {
+    use super::*;
+
+    #[test]
+    fn an_arrow_key_moves_one_step_and_ten_with_shift_as_the_shortcut_list_says() {
+        assert_eq!(nudge_step(egui::Modifiers::NONE), NUDGE_STEP);
+        assert_eq!(nudge_step(egui::Modifiers::SHIFT), NUDGE_STEP_BIG);
+        assert_eq!(nudge_step(egui::Modifiers::SHIFT | egui::Modifiers::COMMAND), NUDGE_STEP, "⌘⇧ is no step of its own");
+        let rows: Vec<String> = shortcuts::WITH_MOUSE.iter().map(|(k, _)| k.to_string()).collect();
+        assert!(!rows.iter().any(|k| k.contains("⌘⇧")), "{rows:?}");
+    }
+}
 /// Snap radius in whole screen pixels.
 const SNAP_RADIUS_PX: f64 = 10.0; // estimated
 /// The snap-radius slider's limits; the radius is kept between them.
@@ -2808,8 +2831,7 @@ impl App {
             return;
         }
         let nudge = ctx.input(|i| {
-            // ⌘⇧ + arrows: the fixed nudge distance; ⇧ alone: ten times
-            let step = if i.modifiers.shift && !i.modifiers.command { NUDGE_STEP_BIG } else { NUDGE_STEP };
+            let step = nudge_step(i.modifiers);
             let mut d = [0.0, 0.0];
             for (key, dx, dy) in [(egui::Key::ArrowLeft, -1.0, 0.0), (egui::Key::ArrowRight, 1.0, 0.0), (egui::Key::ArrowUp, 0.0, 1.0), (egui::Key::ArrowDown, 0.0, -1.0)] {
                 if i.key_pressed(key) {
