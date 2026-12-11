@@ -1545,5 +1545,9 @@
  "Liest die Datei so ein.": "Reads the file in this way.",
  "Mindestens eine Ebene wählen.": "Choose at least one layer.",
  "ausgeschaltet": "switched off",
- "eingefroren": "frozen"
+ "eingefroren": "frozen",
+ "Zwei Finger auf dem Trackpad": "Two fingers on the trackpad",
+ "Ansicht verschieben": "Pan the view",
+ "Trackpad zusammenziehen oder ⌘ + Scrollen": "Pinch on the trackpad or ⌘ + scroll",
+ "Zoomen": "Zoom"
 }

@@ -224,8 +224,8 @@ ersten Start eine Sicherheitswarnung; ohne Apple-Entwicklerkonto lässt sie sich
 <p>The drawing area shows the workpiece from above: the board with rulers along the top and left edge and the coordinate cross at the origin. The value in the ruler is in the job's unit. A click in the ruler adds a [[hilfslinien|construction line]].</p>
 <h2>Moving around</h2>
 <ul>
-<li><strong>Zoom:</strong> with the mouse wheel or a two-finger gesture (toward the pointer).</li>
-<li><strong>Pan:</strong> drag with the middle or right mouse button.</li>
+<li><strong>Zoom:</strong> with the mouse wheel, by pinching on the trackpad or with <kbd>⌘</kbd> + scroll – toward the pointer.</li>
+<li><strong>Pan:</strong> swipe with two fingers on the trackpad, or drag with the middle or right mouse button; <kbd>⇧</kbd> + mouse wheel pans sideways.</li>
 <li><strong>Whole view</strong> (<kbd>F4</kbd>): shows the whole workpiece. <strong>Zoom to selection:</strong> shows the selected shapes.</li>
 </ul>
 <h2>The header</h2>
@@ -248,8 +248,8 @@ ersten Start eine Sicherheitswarnung; ohne Apple-Entwicklerkonto lässt sie sich
 <p>Die Zeichenfläche zeigt das Werkstück von oben: die Platte mit Linealen am oberen und linken Rand und das Koordinatenkreuz am Nullpunkt. Der Wert im Lineal ist in der Einheit des Jobs. Ein Klick ins Lineal legt eine [[hilfslinien|Hilfslinie]] an.</p>
 <h2>Sich bewegen</h2>
 <ul>
-<li><strong>Zoomen:</strong> mit dem Mausrad oder einer Zwei-Finger-Geste (zum Zeiger hin).</li>
-<li><strong>Verschieben:</strong> mit der mittleren oder rechten Maustaste ziehen.</li>
+<li><strong>Zoomen:</strong> mit dem Mausrad, mit zwei Fingern auf dem Trackpad zusammen- oder auseinanderziehen oder mit <kbd>⌘</kbd> + Scrollen – zum Zeiger hin.</li>
+<li><strong>Verschieben:</strong> mit zwei Fingern auf dem Trackpad wischen oder mit der mittleren oder rechten Maustaste ziehen; <kbd>⇧</kbd> + Mausrad verschiebt seitwärts.</li>
 <li><strong>Ganze Ansicht</strong> (<kbd>F4</kbd>): zeigt das ganze Werkstück. <strong>Auf die Auswahl zoomen:</strong> zeigt die gewählten Formen.</li>
 </ul>
 <h2>Die Kopfleiste</h2>
@@ -468,6 +468,8 @@ ersten Start eine Sicherheitswarnung; ohne Apple-Entwicklerkonto lässt sie sich
 <tr><td><kbd>⇧</kbd> + click</td><td>select and deselect several objects</td></tr>
 <tr><td><kbd>⇧</kbd> while dragging</td><td>snapping off</td></tr>
 <tr><td><kbd>⌥</kbd> or <kbd>⌃</kbd> while moving</td><td>make a copy</td></tr>
+<tr><td>Two fingers on the trackpad</td><td>pan the view</td></tr>
+<tr><td>Pinch on the trackpad or <kbd>⌘</kbd> + scroll</td><td>zoom</td></tr>
 <tr><td>Arrow keys</td><td>move the selection or nodes (<kbd>⇧</kbd>: ten times)</td></tr>
 <tr><td><kbd>↑</kbd> <kbd>↓</kbd> in dimension fields</td><td>switch between the fields</td></tr>
 <tr><td>Formula and <kbd>=</kbd></td><td>evaluate the value</td></tr>
@@ -523,6 +525,8 @@ ersten Start eine Sicherheitswarnung; ohne Apple-Entwicklerkonto lässt sie sich
 <tr><td><kbd>⇧</kbd> + Klick</td><td>mehrere Objekte aus- und abwählen</td></tr>
 <tr><td><kbd>⇧</kbd> beim Ziehen</td><td>Einrasten aus</td></tr>
 <tr><td><kbd>⌥</kbd> oder <kbd>⌃</kbd> beim Verschieben</td><td>eine Kopie erstellen</td></tr>
+<tr><td>Zwei Finger auf dem Trackpad</td><td>Ansicht verschieben</td></tr>
+<tr><td>Trackpad zusammenziehen oder <kbd>⌘</kbd> + Scrollen</td><td>zoomen</td></tr>
 <tr><td>Pfeiltasten</td><td>Auswahl oder Knoten verschieben (<kbd>⇧</kbd>: zehnfach)</td></tr>
 <tr><td><kbd>↑</kbd> <kbd>↓</kbd> in Maßfeldern</td><td>zwischen den Feldern wechseln</td></tr>
 <tr><td>Formel und <kbd>=</kbd></td><td>Wert ausrechnen</td></tr>

@@ -110,6 +110,8 @@ pub(super) const WITH_MOUSE: &[(crate::lang::Tr, crate::lang::Tr)] = &[
     (tr!("⇧ + Klick"), tr!("Mehrere Objekte aus- und abwählen")),
     (tr!("⇧ beim Ziehen"), tr!("Einrasten aus")),
     (tr!("⌥ oder ⌃ beim Verschieben"), tr!("Kopie erstellen")),
+    (tr!("Zwei Finger auf dem Trackpad"), tr!("Ansicht verschieben")),
+    (tr!("Trackpad zusammenziehen oder ⌘ + Scrollen"), tr!("Zoomen")),
     (tr!("Pfeiltasten"), tr!("Auswahl oder Knoten verschieben (⇧: zehnfach)")),
     (tr!("↑ ↓ in Maßfeldern"), tr!("Zwischen den Feldern wechseln")),
     (tr!("Formel und „=“"), tr!("Wert ausrechnen")),

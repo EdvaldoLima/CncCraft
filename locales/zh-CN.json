@@ -1545,5 +1545,9 @@
  "Liest die Datei so ein.": "按此设置读取文件。",
  "Mindestens eine Ebene wählen.": "请至少选择一个图层。",
  "ausgeschaltet": "已关闭",
- "eingefroren": "已冻结"
+ "eingefroren": "已冻结",
+ "Zwei Finger auf dem Trackpad": "触控板上双指滑动",
+ "Ansicht verschieben": "平移视图",
+ "Trackpad zusammenziehen oder ⌘ + Scrollen": "触控板双指捏合或 ⌘ + 滚动",
+ "Zoomen": "缩放"
 }

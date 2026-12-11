@@ -57,6 +57,7 @@ mod layers_ui;
 mod layout;
 mod menus;
 mod menu_drive;
+mod navigation;
 mod script;
 mod script_ui;
 mod presenter;
@@ -500,6 +501,8 @@ pub struct App {
     gcode_overlay: Option<gcode_overlay::GcodeOverlay>,
     /// The selection the toolpath list last scrolled for (it scrolls to the toolpaths of a new selection).
     tp_scrolled_for: Vec<Guid>,
+    /// The device that scrolled last was a mouse wheel (it zooms), not a trackpad (it pans, #79).
+    scroll_by_wheel: bool,
     /// The file of an import that could not be found when it was to be read again (shows a notice).
     import_missing: Option<String>,
     /// A DXF file waiting for its unit or its layers to be chosen (the window that asks, #66, #68).
@@ -877,6 +880,7 @@ impl App {
             thumb_restore_bands: false,
             gcode_overlay: None,
             tp_scrolled_for: Vec::new(),
+            scroll_by_wheel: true,
             import_missing: None,
             dxf_ask: None,
             plugins_missing: None,
@@ -1612,6 +1616,14 @@ impl App {
         [((p.x - self.origin.x) / self.zoom) as f64, ((self.origin.y - p.y) / self.zoom) as f64]
     }
 
+    /// Zoom by `factor`, keeping the point of the drawing under `p` (screen) where it is.
+    fn zoom_about(&mut self, p: Pos2, factor: f32) {
+        let before = self.to_mm(p);
+        self.zoom = (self.zoom * factor).clamp(0.05, 200.0);
+        let after = self.to_screen(before);
+        self.origin += p - after;
+    }
+
     fn fit(&mut self, rect: Rect) {
         let m = 50.0;
         self.zoom = ((rect.width() - 2.0 * m) / self.doc.job.width as f32).min((rect.height() - 2.0 * m) / self.doc.job.height as f32).max(0.05);
@@ -1943,19 +1955,19 @@ impl App {
         if !self.fitted {
             self.fit(rect);
         }
-        // zoom and pan
+        // zoom and pan: a mouse wheel zooms, two fingers on a trackpad pan, a pinch or ⌘ + scroll zooms (#79)
         if resp.hovered() {
-            let (scroll, zoom_delta, pos) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.pointer.hover_pos()));
-            let mut factor = zoom_delta;
-            if scroll.y != 0.0 && !ui.input(|i| i.modifiers.shift) {
-                factor *= (scroll.y * 0.003).exp();
+            let (scroll, zoom_delta, pos, wheel) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.pointer.hover_pos(), navigation::wheel_scrolled(&i.events)));
+            // WHY remembered: a wheel's notch is spread over the next frames, which bring no event of their own
+            if let Some(wheel) = wheel {
+                self.scroll_by_wheel = wheel;
             }
+            let moved = navigation::scroll_move(scroll, self.scroll_by_wheel);
+            self.origin += moved.pan;
+            let factor = zoom_delta * moved.zoom;
             if factor != 1.0 {
                 if let Some(p) = pos {
-                    let before = self.to_mm(p);
-                    self.zoom = (self.zoom * factor).clamp(0.05, 200.0);
-                    let after = self.to_screen(before);
-                    self.origin += p - after;
+                    self.zoom_about(p, factor);
                 }
             }
         }
