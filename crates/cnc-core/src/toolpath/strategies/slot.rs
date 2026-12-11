@@ -61,11 +61,12 @@ impl ToolpathKind for SlotTool {
         }
 
         for c in cx.contours.iter().filter(|c| !c.closed && c.pts.len() >= 2) {
-            let pts = if off.abs() > 1e-9 {
-                offset_open(&c.pts, off)
-            } else {
-                Some(c.pts.clone())
-            };
+            let line = single_points(&c.pts);
+            if line.len() < 2 {
+                warning = Some(t!("Linie zu kurz für diesen Fräser"));
+                continue;
+            }
+            let pts = if off.abs() > 1e-9 { offset_open(&line, off) } else { Some(line) };
             let Some(pts) = pts else {
                 warning = Some(t!("Ecke zu spitz für diesen Fräser"));
                 continue;
@@ -151,6 +152,19 @@ fn trim_ends(pts: &[Pt], radius: f64) -> Vec<Pt> {
                 end[1] + (prev[1] - end[1]) * f,
             ];
             break;
+        }
+    }
+    out
+}
+
+/// The points of a line with each one given twice over (or a hair apart) kept once.
+fn single_points(pts: &[Pt]) -> Vec<Pt> {
+    // WHY (#29): a segment of no length has no direction, so neither an offset nor a cap can be
+    // worked out from it; 1e-6 as in `Region::swept`
+    let mut out: Vec<Pt> = Vec::with_capacity(pts.len());
+    for &p in pts {
+        if out.last().is_none_or(|&q| dist(p, q) > 1e-6) {
+            out.push(p);
         }
     }
     out
@@ -259,6 +273,32 @@ mod tests {
         // a right angle keeps its sharp corner
         assert_eq!(offset_open(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]], -3.0).map(|p| p.len()), Some(3));
         assert!(offset_open(&[[0.0, 0.0], [50.0, 0.0], [0.0, 2.0]], 3.0).is_none(), "too narrow inside");
+    }
+
+    #[test]
+    fn a_point_given_twice_is_one_point_and_the_cutter_stays_off_the_line() {
+        // #29: a node twice over (e.g. from a DXF) made a segment of no length; its corner was
+        // left where it was, on the line itself, and the cutter cut into the part there
+        let line = vec![[0.0, 0.0], [10.0, 0.0], [10.0, 0.0], [10.0, 10.0], [10.0, 10.0 + 1e-9]];
+        assert_eq!(single_points(&line), vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]]);
+        let job = Job::default();
+        for side in [Side::Outside, Side::Inside] {
+            let mut tp = default_toolpath("slot", &ToolLibrary::load(), &job, vec![Guid::from(1)]);
+            tp.strategy = Strategy::Slot { side, climb: true, caps: Cap::Outer };
+            tp.tool.diameter = 6.0;
+            tp.compute(&job, &[shape_edit::Item::new(Guid::from(1), shape_edit::Path::new(line.clone(), false))]);
+            assert!(tp.problems.is_empty(), "{side:?}: {:?}", tp.problems);
+            let cut: Vec<[f64; 2]> = tp.moves.iter().filter(|m| m.to[2] < 0.0).map(|m| [m.to[0], m.to[1]]).collect();
+            assert!(!cut.is_empty());
+            // every point of the cut keeps the tool's radius (3 mm) off the line
+            let to_segment = |p: Pt, a: Pt, b: Pt| {
+                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+                dist(p, [a[0] + dx * t, a[1] + dy * t])
+            };
+            let nearest = |p: Pt| to_segment(p, [0.0, 0.0], [10.0, 0.0]).min(to_segment(p, [10.0, 0.0], [10.0, 10.0]));
+            assert!(cut.iter().all(|&p| nearest(p) > 3.0 - 1e-6), "{side:?}: {cut:?}");
+        }
     }
 
     #[test]
