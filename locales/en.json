@@ -1528,5 +1528,7 @@
  "Die Einheit wird beim Erstellen des Werkstücks gewählt und bleibt dann fest: alle Zahlen und Formeln des Dokuments sind in ihr geschrieben.": "The unit is chosen when the workpiece is created and stays fixed: all numbers and formulas of the document are written in it.",
  "Die kopierten Elemente stammen aus einem Zoll-Dokument; dieses Dokument rechnet in mm. Einfügen geht nur zwischen Dokumenten mit derselben Einheit.": "The copied elements come from an inch document; this document works in mm. Pasting works only between documents of the same unit.",
  "Die kopierten Elemente stammen aus einem mm-Dokument; dieses Dokument rechnet in Zoll. Einfügen geht nur zwischen Dokumenten mit derselben Einheit.": "The copied elements come from an mm document; this document works in inches. Pasting works only between documents of the same unit.",
- "Einfügen nicht möglich": "Paste not possible"
+ "Einfügen nicht möglich": "Paste not possible",
+ "Die Simulation verwerfen: Das Material der Vorschau ist wieder unberührt.": "Discard the simulation: the material in the preview is untouched again.",
+ "Die Sprache der Oberfläche und der Hilfe.": "The language of the interface and the help."
 }

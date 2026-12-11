@@ -201,7 +201,7 @@ impl App {
         });
         if self.sim.is_some() {
             ui.horizontal(|ui| {
-                if ui.button("↺").tip(&Tip::new(t!("Material zurücksetzen"), "")).clicked() {
+                if ui.button("↺").tip(&Tip::new(t!("Material zurücksetzen"), t!("Die Simulation verwerfen: Das Material der Vorschau ist wieder unberührt."))).clicked() {
                     self.sim = None;
                 }
                 ui.label(egui::RichText::new(t!("Material zurücksetzen")).small().color(muted()));

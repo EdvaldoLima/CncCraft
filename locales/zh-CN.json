@@ -1528,5 +1528,7 @@
  "Die Einheit wird beim Erstellen des Werkstücks gewählt und bleibt dann fest: alle Zahlen und Formeln des Dokuments sind in ihr geschrieben.": "单位在创建工件时选择，之后固定不变：文档中的所有数字和公式都以该单位书写。",
  "Die kopierten Elemente stammen aus einem Zoll-Dokument; dieses Dokument rechnet in mm. Einfügen geht nur zwischen Dokumenten mit derselben Einheit.": "复制的元素来自英寸文档；本文档以 mm 计算。只能在单位相同的文档之间粘贴。",
  "Die kopierten Elemente stammen aus einem mm-Dokument; dieses Dokument rechnet in Zoll. Einfügen geht nur zwischen Dokumenten mit derselben Einheit.": "复制的元素来自 mm 文档；本文档以英寸计算。只能在单位相同的文档之间粘贴。",
- "Einfügen nicht möglich": "无法粘贴"
+ "Einfügen nicht möglich": "无法粘贴",
+ "Die Simulation verwerfen: Das Material der Vorschau ist wieder unberührt.": "放弃模拟：预览中的材料恢复为未加工状态。",
+ "Die Sprache der Oberfläche und der Hilfe.": "界面和帮助的语言。"
 }

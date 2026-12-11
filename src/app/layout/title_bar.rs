@@ -69,7 +69,7 @@ impl App {
             }
             ui.painter().text(lang_slot.center(), Align2::CENTER_CENTER, self.lang.short(), FontId::proportional(13.0), crate::theme::icon_line());
             let popup_id = egui::Id::new("lang_popup");
-            if lang_resp.clone().tip(&Tip::new(t!("Sprache wählen"), "")).clicked() {
+            if lang_resp.clone().tip(&Tip::new(t!("Sprache wählen"), t!("Die Sprache der Oberfläche und der Hilfe."))).clicked() {
                 ui.memory_mut(|m| m.toggle_popup(popup_id));
             }
             let mut picked = None;

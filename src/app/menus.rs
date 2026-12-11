@@ -1,4 +1,4 @@
-//! The program's menus: Datei, Bearbeiten, Ansicht, Werkzeugwege and Hilfe, each at the top
+//! The program's menus: Datei, Bearbeiten, Ansicht and Hilfe, each at the top
 //! level of the menu bar in the title bar (see `layout::title_bar`). Every entry with keys
 //! shows them from the shortcut table.
 
