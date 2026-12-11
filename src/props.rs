@@ -2,7 +2,8 @@
 
 use crate::theme::ink;
 use crate::widgets::FontPicker;
-use shape_edit::{Circle, Compound, Dim, Ellipse, Path, Polygon, Pt, Rect, Shape, Slot, Text};
+use crate::app::tooltip::{Tip, WithTip};
+use shape_edit::{Circle, Compound, Dim, Ellipse, Path, Polygon, Pt, Rect, Shape, Slot, Text, TextAlign};
 
 /// The sizes of the shape as typed (a number, a formula, variables), for fields that behave like
 /// the size fields in the drawing; what is typed into them is collected in `taken` (#40).
@@ -166,6 +167,22 @@ fn text(ui: &mut egui::Ui, t: &mut Text, fonts: &mut FontPicker, sizes: &mut Siz
     size(ui, &t!("Höhe"), sizes, Dim::TextHeight, h, |ui| {
         ui.add(mm(&mut t.height, 1.0, 2000.0));
     });
+    // how the letters are set (#116)
+    row(ui, &t!("Ausrichtung"), |ui| {
+        ui.horizontal(|ui| {
+            for (align, name) in [(TextAlign::Left, t!("Links")), (TextAlign::Center, t!("Mitte")), (TextAlign::Right, t!("Rechts"))] {
+                ui.selectable_value(&mut t.align, align, name).tip(&Tip::new(t!("Ausrichtung"), t!("Wie die Zeilen eines mehrzeiligen Textes untereinander stehen. Der Text als Ganzes bleibt, wo er ist.")));
+            }
+        });
+    });
+    row(ui, &t!("Zeichenabstand"), |ui| {
+        ui.add(egui::DragValue::new(&mut t.letter_spacing).speed(0.5).range(-50.0..=200.0).max_decimals(1).suffix(" %")).tip(&Tip::new(t!("Zeichenabstand"), t!("Zusätzlicher Abstand zwischen den Buchstaben, in Prozent der Höhe; unter 0 rücken sie zusammen.")));
+    });
+    row(ui, &t!("Zeilenabstand"), |ui| {
+        ui.add(egui::DragValue::new(&mut t.line_spacing).speed(1.0).range(50.0..=400.0).max_decimals(0).suffix(" %")).tip(&Tip::new(t!("Zeilenabstand"), t!("Abstand von Zeile zu Zeile, in Prozent dessen, was die Schrift vorsieht.")));
+    });
+    ui.add_space(FIELD_GAP);
+    ui.checkbox(&mut t.kerning, t!("Kerning")).tip(&Tip::new(t!("Kerning"), t!("Setzt Buchstabenpaare wie AV oder To so eng, wie die Schrift es vorsieht. Texte aus älteren Dateien bleiben ohne, damit sie sich nicht verschieben.")));
 }
 
 fn path(ui: &mut egui::Ui, p: &mut Path) {

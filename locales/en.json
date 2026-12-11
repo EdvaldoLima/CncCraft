@@ -1554,5 +1554,14 @@
  "Zeigt die gewählten Formen so groß wie möglich; ohne Auswahl das ganze Werkstück.": "Shows the selected shapes as large as possible; with nothing selected, the whole workpiece.",
  "Vergrößern": "Zoom in",
  "Verkleinern": "Zoom out",
- "Leertaste + Ziehen": "Space + drag"
+ "Leertaste + Ziehen": "Space + drag",
+ "%{owner}: die Schrift hat kein Zeichen für „%{chars}“, dort bleibt eine Lücke": "%{owner}: the font has no letter for “%{chars}”, a gap is left there",
+ "Abstand von Zeile zu Zeile, in Prozent dessen, was die Schrift vorsieht.": "The distance from one line to the next, in percent of what the font sets.",
+ "Ausrichtung": "Alignment",
+ "Kerning": "Kerning",
+ "Setzt Buchstabenpaare wie AV oder To so eng, wie die Schrift es vorsieht. Texte aus älteren Dateien bleiben ohne, damit sie sich nicht verschieben.": "Sets letter pairs such as AV or To as close as the font says. Texts from older files stay without it, so they do not shift.",
+ "Wie die Zeilen eines mehrzeiligen Textes untereinander stehen. Der Text als Ganzes bleibt, wo er ist.": "How the lines of a text of several lines stand under each other. The text as a whole stays where it is.",
+ "Zeichenabstand": "Letter spacing",
+ "Zeilenabstand": "Line spacing",
+ "Zusätzlicher Abstand zwischen den Buchstaben, in Prozent der Höhe; unter 0 rücken sie zusammen.": "Extra room between the letters, in percent of the height; below 0 they come closer."
 }

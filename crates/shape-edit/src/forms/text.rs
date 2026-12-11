@@ -9,6 +9,15 @@ const FLATNESS: f64 = 0.05;
 /// A safety cap on how deep a glyph curve is split (2¹⁰ pieces).
 const MAX_GLYPH_DEPTH: u32 = 10;
 
+/// How the lines of a text line up with each other (#116).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TextAlign {
+    Left,
+    #[default]
+    Center,
+    Right,
+}
+
 /// A line (or lines) of text drawn as letter outlines, centred on `center`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Text {
@@ -22,6 +31,35 @@ pub struct Text {
     /// installed here is drawn in the built-in one, but the name is kept.
     #[serde(default)]
     pub font: String,
+    /// How the lines line up with each other; the text as a whole stays centred on `center`.
+    #[serde(default, skip_serializing_if = "is_centred")]
+    pub align: TextAlign,
+    /// Room added between the letters, in % of `height` (below 0 they come closer).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub letter_spacing: f64,
+    /// The distance from one line to the next, in % of the font's own.
+    #[serde(default = "hundred", skip_serializing_if = "is_hundred")]
+    pub line_spacing: f64,
+    /// Letter pairs such as "AV" set as close as the font says.
+    // WHY off when missing: a text from before it was there keeps the shape it was milled in
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kerning: bool,
+}
+
+fn is_centred(a: &TextAlign) -> bool {
+    *a == TextAlign::Center
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+
+fn hundred() -> f64 {
+    100.0
+}
+
+fn is_hundred(v: &f64) -> bool {
+    *v == 100.0
 }
 
 /// One letter of a text, upright: its outlines and the line it stands on — the baseline and the cap
@@ -35,14 +73,33 @@ pub struct Letter {
 
 impl Text {
     pub fn new(center: Pt, text: impl Into<String>, height: f64) -> Self {
-        Text { center, text: text.into(), height, rotation: 0.0, font: String::new() }
+        Text { center, text: text.into(), height, rotation: 0.0, font: String::new(), align: TextAlign::Center, letter_spacing: 0.0, line_spacing: 100.0, kerning: true }
+    }
+
+    /// How its letters are set.
+    fn setting(&self) -> Setting {
+        Setting { align: self.align, letter_spacing: self.letter_spacing / 100.0 * self.height, line_spacing: self.line_spacing / 100.0, kerning: self.kerning }
+    }
+
+    /// The characters of the text its font has no letter for (each once, in the order they come):
+    /// they are left as a gap.
+    pub fn missing(&self) -> Vec<char> {
+        crate::fonts::with_face(&self.font, |face| {
+            let mut out = Vec::new();
+            for ch in typed(&self.text).chars().filter(|c| *c != '\n') {
+                if face.glyph_index(ch).is_none() && !out.contains(&ch) {
+                    out.push(ch);
+                }
+            }
+            out
+        })
     }
 
     /// The letters one by one, placed around `center` but upright (the rotation left out): what
     /// pouring the text into a shape works on, letter by letter. Blanks carry no outline and are
     /// left out.
     pub fn letters(&self) -> Vec<Letter> {
-        crate::fonts::with_face(&self.font, |face| letters(face, &self.text, self.height))
+        crate::fonts::with_face(&self.font, |face| letters(face, &self.text, self.height, &self.setting()))
             .into_iter()
             .map(|(baseline, cs)| Letter {
                 contours: cs.into_iter().map(|c| Contour { pts: place(c.pts, self.center, 0.0), closed: c.closed }).collect(),
@@ -163,7 +220,7 @@ impl ttf_parser::OutlineBuilder for Outliner {
 impl Text {
     /// The outlines in the text's font, centred on (0, 0), upright.
     fn outlines(&self) -> Vec<Contour> {
-        crate::fonts::with_face(&self.font, |face| flat(letters(face, &self.text, self.height)))
+        crate::fonts::with_face(&self.font, |face| flat(letters(face, &self.text, self.height, &self.setting())))
     }
 }
 
@@ -171,46 +228,121 @@ impl Text {
 /// for showing what a font looks like. A font not in use is read for this call only and not kept, so
 /// many fonts can be looked through.
 pub fn preview(font: &str, text: &str, height: f64) -> Vec<Contour> {
-    crate::fonts::with_face_once(font, |face| flat(letters(face, text, height)))
+    crate::fonts::with_face_once(font, |face| flat(letters(face, text, height, &Setting::default())))
 }
 
 fn flat(letters: Vec<(f64, Vec<Contour>)>) -> Vec<Contour> {
     letters.into_iter().flat_map(|(_, cs)| cs).collect()
 }
 
-/// The letters of `text` in the font `face`, capital height = `height`, the whole text centred on
-/// (0, 0): each letter's outlines with the baseline (y) of its line. Blanks are left out.
-fn letters(face: &ttf_parser::Face, text: &str, height: f64) -> Vec<(f64, Vec<Contour>)> {
+/// How the letters of a text are set: the lines' alignment, the room added between letters (mm),
+/// the line distance as a share of the font's own, kerning.
+struct Setting {
+    align: TextAlign,
+    letter_spacing: f64,
+    line_spacing: f64,
+    kerning: bool,
+}
+
+impl Default for Setting {
+    fn default() -> Self {
+        Setting { align: TextAlign::Center, letter_spacing: 0.0, line_spacing: 1.0, kerning: true }
+    }
+}
+
+/// The text as it is set: a CR (from text pasted from Windows) is no character, a tab is four
+/// blanks (#54).
+fn typed(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n").replace('\t', "    ")
+}
+
+/// How much closer (below 0) or further apart the font sets the letter pair `left` `right`, in its
+/// units: from the OpenType 'kern' feature, else from the older 'kern' table.
+fn kerning(face: &ttf_parser::Face, left: ttf_parser::GlyphId, right: ttf_parser::GlyphId) -> f64 {
+    use ttf_parser::gpos::{PairAdjustment, PositioningSubtable};
+    if let Some(gpos) = face.tables().gpos {
+        let kern = ttf_parser::Tag::from_bytes(b"kern");
+        for feature in gpos.features.into_iter().filter(|f| f.tag == kern) {
+            for index in feature.lookup_indices {
+                let Some(lookup) = gpos.lookups.get(index) else { continue };
+                for sub in lookup.subtables.into_iter::<PositioningSubtable>() {
+                    let PositioningSubtable::Pair(pair) = sub else { continue };
+                    let found = match pair {
+                        PairAdjustment::Format1 { coverage, sets } => coverage.get(left).and_then(|i| sets.get(i)).and_then(|set| set.get(right)),
+                        PairAdjustment::Format2 { coverage, classes, matrix } => coverage.contains(left).then(|| matrix.get((classes.0.get(left), classes.1.get(right)))).flatten(),
+                    };
+                    if let Some((first, _)) = found {
+                        return first.x_advance as f64;
+                    }
+                }
+            }
+        }
+    }
+    face.tables()
+        .kern
+        .and_then(|k| k.subtables.into_iter().filter(|s| s.horizontal && !s.variable && !s.has_cross_stream).find_map(|s| s.glyphs_kerning(left, right)))
+        .map_or(0.0, f64::from)
+}
+
+/// The letters of `text` in the font `face`, capital height = `height`, set as `setting` says, the
+/// whole text centred on (0, 0): each letter's outlines with the baseline (y) of its line. Blanks
+/// are left out.
+fn letters(face: &ttf_parser::Face, text: &str, height: f64, setting: &Setting) -> Vec<(f64, Vec<Contour>)> {
     // the capital height from the font; a font that doesn't say (or says 0) gets the usual 70 % of the em
     let cap = face.capital_height().filter(|&c| c > 0).map_or(face.units_per_em() as f64 * 0.7, |c| c as f64);
     let scale = height / cap.max(1.0);
-    let line_h = face.height() as f64 * scale;
+    let line_h = face.height() as f64 * scale * setting.line_spacing;
+    let blank = face.glyph_index(' ').and_then(|g| face.glyph_hor_advance(g)).map_or(height * 0.5, |a| a as f64 * scale);
     let mut o = Outliner { contours: vec![], cur: vec![], scale, dx: 0.0 };
     // per line: its width and its letters' outlines
     let mut lines: Vec<(f64, Vec<Vec<Contour>>)> = Vec::new();
-    for line in text.split('\n') {
+    for line in typed(text).split('\n') {
         o.dx = 0.0;
+        // WHY: blanks at the end of a line take no room, so the line is centred (or right-aligned) on what is written
+        let mut width = 0.0;
         let mut glyphs = Vec::new();
-        for ch in line.chars() {
+        let mut before: Option<ttf_parser::GlyphId> = None;
+        for (k, ch) in line.chars().enumerate() {
+            if k > 0 {
+                o.dx += setting.letter_spacing;
+            }
             match face.glyph_index(ch) {
                 Some(g) => {
+                    if let Some(left) = before.filter(|_| setting.kerning) {
+                        o.dx += kerning(face, left, g) * scale;
+                    }
                     face.outline_glyph(g, &mut o);
                     glyphs.push(std::mem::take(&mut o.contours));
                     o.dx += face.glyph_hor_advance(g).unwrap_or(0) as f64 * scale;
+                    before = Some(g);
                 }
-                None => o.dx += height * 0.5,
+                // a character the font lacks is a gap as wide as a blank (and a warning on the text)
+                None => {
+                    o.dx += blank;
+                    before = None;
+                }
+            }
+            if !ch.is_whitespace() {
+                width = o.dx;
             }
         }
-        lines.push((o.dx, glyphs));
+        lines.push((width, glyphs));
     }
     let total_h = height + (lines.len() as f64 - 1.0) * line_h;
+    let widest = lines.iter().map(|(w, _)| *w).fold(0.0, f64::max);
     lines
         .into_iter()
         .enumerate()
         .flat_map(|(i, (width, glyphs))| {
             let y0 = total_h / 2.0 - height - i as f64 * line_h;
+            // the block of lines is centred; each line sits in it as the text is aligned
+            let x0 = match setting.align {
+                TextAlign::Left => -widest / 2.0,
+                TextAlign::Center => -width / 2.0,
+                TextAlign::Right => widest / 2.0 - width,
+            };
             glyphs.into_iter().filter(|cs| !cs.is_empty()).map(move |cs| {
-                let cs = cs.into_iter().map(|c| Contour { pts: c.pts.iter().map(|p| [p[0] - width / 2.0, p[1] + y0]).collect(), closed: c.closed }).collect();
+                let cs = cs.into_iter().map(|c| Contour { pts: c.pts.iter().map(|p| [p[0] + x0, p[1] + y0]).collect(), closed: c.closed }).collect();
                 (y0, cs)
             })
         })
@@ -220,6 +352,90 @@ fn letters(face: &ttf_parser::Face, text: &str, height: f64) -> Vec<(f64, Vec<Co
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn span(t: &Text) -> (f64, f64) {
+        let (lo, hi) = bounds_of(&t.contours()).unwrap();
+        (lo[0], hi[0])
+    }
+
+    /// The left and right end of each line (by its baseline, top line first).
+    fn lines(t: &Text) -> Vec<(f64, f64)> {
+        let mut by_line: Vec<(f64, f64, f64)> = Vec::new();
+        for l in t.letters() {
+            let (lo, hi) = bounds_of(&l.contours).unwrap();
+            match by_line.iter_mut().find(|(b, ..)| (*b - l.baseline).abs() < 1e-9) {
+                Some(line) => {
+                    line.1 = line.1.min(lo[0]);
+                    line.2 = line.2.max(hi[0]);
+                }
+                None => by_line.push((l.baseline, lo[0], hi[0])),
+            }
+        }
+        by_line.into_iter().map(|(_, a, b)| (a, b)).collect()
+    }
+
+    #[test]
+    fn a_text_from_before_keeps_its_setting_and_a_new_one_is_kerned() {
+        let old: Text = serde_json::from_str(r#"{"center":[0,0],"text":"AV","height":10,"rotation":0}"#).unwrap();
+        assert_eq!((old.align, old.letter_spacing, old.line_spacing, old.kerning), (TextAlign::Center, 0.0, 100.0, false), "it is laid out as it was milled");
+        assert!(Text::new([0.0, 0.0], "AV", 10.0).kerning);
+        let written = serde_json::to_string(&Text { kerning: false, ..Text::new([0.0, 0.0], "A", 10.0) }).unwrap();
+        assert!(!written.contains("align") && !written.contains("spacing") && !written.contains("kerning"), "nothing new is written that is as before: {written}");
+    }
+
+    #[test]
+    fn lines_line_up_left_right_or_in_the_middle_and_the_block_stays_where_it_is() {
+        let t = |align| Text { align, ..Text::new([50.0, 20.0], "AAAA\nA", 10.0) };
+        let left = lines(&t(TextAlign::Left));
+        assert!((left[0].0 - left[1].0).abs() < 1e-9, "{left:?}");
+        let right = lines(&t(TextAlign::Right));
+        assert!((right[0].1 - right[1].1).abs() < 1e-9, "{right:?}");
+        let middle = lines(&t(TextAlign::Center));
+        assert!(((middle[0].0 + middle[0].1) - (middle[1].0 + middle[1].1)).abs() < 1e-9, "{middle:?}");
+        // the long line is where it was: the block does not move
+        for (a, b) in [(&left, &middle), (&right, &middle)] {
+            assert!((a[0].0 - b[0].0).abs() < 1e-9 && (a[0].1 - b[0].1).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn letter_spacing_adds_room_between_letters_and_line_spacing_between_lines() {
+        let plain = Text::new([0.0, 0.0], "HH", 10.0);
+        let spaced = Text { letter_spacing: 20.0, ..plain.clone() };
+        let (a, b) = (span(&plain), span(&spaced));
+        assert!(((b.1 - b.0) - (a.1 - a.0) - 2.0).abs() < 1e-9, "20 % of 10 mm between the two letters: {a:?} {b:?}");
+        let gap = |t: &Text| {
+            let base: Vec<f64> = t.letters().iter().map(|l| l.baseline).collect();
+            base[0] - base[1]
+        };
+        let two = Text::new([0.0, 0.0], "H\nH", 10.0);
+        let wide = Text { line_spacing: 200.0, ..two.clone() };
+        assert!((gap(&wide) - 2.0 * gap(&two)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn kerning_sets_a_pair_like_av_closer() {
+        let kerned = Text::new([0.0, 0.0], "AV", 10.0);
+        let loose = Text { kerning: false, ..kerned.clone() };
+        let (a, b) = (span(&kerned), span(&loose));
+        assert!(a.1 - a.0 < b.1 - b.0 - 0.1, "{a:?} {b:?}");
+        let hh = Text::new([0.0, 0.0], "HH", 10.0);
+        assert_eq!(span(&hh), span(&Text { kerning: false, ..hh.clone() }), "a pair the font does not kern stays");
+    }
+
+    #[test]
+    fn a_cr_is_no_character_a_tab_is_four_blanks_and_trailing_blanks_take_no_room() {
+        let shape = |s: &str| Text::new([0.0, 0.0], s, 10.0).contours();
+        assert_eq!(shape("A\r\nB"), shape("A\nB"));
+        assert_eq!(shape("A\tB"), shape("A    B"));
+        assert_eq!(shape("A  "), shape("A"), "still centred on what is written");
+    }
+
+    #[test]
+    fn characters_the_font_lacks_are_named() {
+        assert_eq!(Text::new([0.0, 0.0], "A😀B😀\n中", 10.0).missing(), vec!['😀', '中']);
+        assert!(Text::new([0.0, 0.0], "AB\r\n\tC", 10.0).missing().is_empty(), "a CR and a tab are no letters to lack");
+    }
 
     #[test]
     fn a_text_pulled_one_way_stays_a_text_and_keeps_its_proportions() {

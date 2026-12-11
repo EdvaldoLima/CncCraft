@@ -1554,5 +1554,14 @@
  "Zeigt die gewählten Formen so groß wie möglich; ohne Auswahl das ganze Werkstück.": "尽可能大地显示所选图形；未选择时显示整个工件。",
  "Vergrößern": "放大",
  "Verkleinern": "缩小",
- "Leertaste + Ziehen": "空格键 + 拖动"
+ "Leertaste + Ziehen": "空格键 + 拖动",
+ "%{owner}: die Schrift hat kein Zeichen für „%{chars}“, dort bleibt eine Lücke": "%{owner}：字体中没有“%{chars}”的字形，该处留空",
+ "Abstand von Zeile zu Zeile, in Prozent dessen, was die Schrift vorsieht.": "行与行之间的距离，以字体默认值的百分比表示。",
+ "Ausrichtung": "对齐",
+ "Kerning": "字距调整",
+ "Setzt Buchstabenpaare wie AV oder To so eng, wie die Schrift es vorsieht. Texte aus älteren Dateien bleiben ohne, damit sie sich nicht verschieben.": "按字体规定收紧 AV、To 等字母对。旧文件中的文字保持不变，以免位置移动。",
+ "Wie die Zeilen eines mehrzeiligen Textes untereinander stehen. Der Text als Ganzes bleibt, wo er ist.": "多行文字各行之间的对齐方式。文字整体位置不变。",
+ "Zeichenabstand": "字符间距",
+ "Zeilenabstand": "行距",
+ "Zusätzlicher Abstand zwischen den Buchstaben, in Prozent der Höhe; unter 0 rücken sie zusammen.": "字母之间额外的间距，以字高的百分比表示；小于 0 时字母靠拢。"
 }

@@ -133,6 +133,12 @@ impl Document {
             if let Some((_, problem)) = self.derived.plugin_problems.get(&item.id) {
                 out.push(Issue::error(t!("%{owner}: das Plugin kann die Form nicht zeichnen – %{why}", owner = owner(), why = problem.message), about()));
             }
+            if let shape_edit::Shape::Text(text) = &item.shape {
+                let missing: String = text.missing().into_iter().collect();
+                if !missing.is_empty() {
+                    out.push(Issue::warning(t!("%{owner}: die Schrift hat kein Zeichen für „%{chars}“, dort bleibt eine Lücke", owner = owner(), chars = missing), about()));
+                }
+            }
         }
         for (i, c) in self.cons.distances.iter().enumerate() {
             let mut about = vec![Subject::Distance(i)];
@@ -252,6 +258,16 @@ mod tests {
         let issues = doc.issues();
         assert_eq!(issues.len(), 1, "only the width is wrong: {issues:?}");
         assert_eq!((issues[0].severity, issues[0].about.clone()), (Severity::Error, vec![Subject::Shape(Guid::from(7)), Subject::ShapeSize(Guid::from(7), Dim::Width)]));
+    }
+
+    #[test]
+    fn a_letter_the_font_lacks_is_a_warning_about_the_text() {
+        let mut doc = Document::default();
+        doc.shapes.push(Item::new(Guid::from(3), Shape::Text(shape_edit::Text::new([0.0, 0.0], "Preis 5 😀", 10.0))));
+        let issues = doc.issues();
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!((issues[0].severity, issues[0].about.clone()), (Severity::Warning, vec![Subject::Shape(Guid::from(3))]));
+        assert!(issues[0].text.contains('😀'), "{}", issues[0].text);
     }
 
     #[test]
