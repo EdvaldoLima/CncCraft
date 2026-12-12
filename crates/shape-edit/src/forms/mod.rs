@@ -28,7 +28,7 @@ pub use ref_image::RefImage;
 pub use slot::{Slot, DEFAULT_RADIUS as SLOT_DEFAULT_RADIUS};
 pub use spline::{Spline, SplineNode};
 pub(crate) use spline::cubic;
-pub use text::{preview as text_preview, Letter, Text, TextAlign};
+pub use text::{preview as text_preview, Letter, Text};
 
 use crate::geometry::{bounds_of, Contour};
 use crate::Pt;

@@ -4666,6 +4666,7 @@ dependencies = [
  "epaint_default_fonts",
  "geo",
  "memmap2",
+ "roxmltree",
  "serde",
  "serde_json",
  "ttf-parser",

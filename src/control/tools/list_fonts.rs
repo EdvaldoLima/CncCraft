@@ -1,5 +1,5 @@
-//! `list_fonts`: the fonts a text can be set in — the built-in one and the installed families with
-//! their styles.
+//! `list_fonts`: the fonts a text can be set in — the built-in one, the built-in single-line fonts
+//! and the installed families with their styles.
 
 use crate::app::App;
 use crate::control::tool::{spec, string, Args, Tool, ToolResult};
@@ -12,14 +12,14 @@ impl Tool for ListFonts {
         "list_fonts"
     }
     fn returns(&self) -> &'static str {
-        "JSON {\"built_in\", \"families\": [{\"family\", \"styles\": [{\"font\", \"style\", \"weight\", \"italic\"}]}]}."
+        "JSON {\"built_in\", \"single_line\": [name], \"families\": [{\"family\", \"styles\": [{\"font\", \"style\", \"weight\", \"italic\"}]}]}."
     }
     fn spec(&self) -> Value {
         spec(
             self.name(),
-            "List the fonts a text can be set in: the built-in font and every installed font family with its styles (regular, bold, italic …). `search` keeps the families whose name contains it.",
+            "List the fonts a text can be set in: the built-in font, the built-in single-line fonts (letters of open strokes, for engraving along the line; one style each) and every installed font family with its styles (regular, bold, italic …). `search` keeps the fonts whose name contains it.",
             json!({
-                "search": string("Only families whose name contains this (any case)."),
+                "search": string("Only fonts whose name contains this (any case)."),
             }),
             &[],
         )

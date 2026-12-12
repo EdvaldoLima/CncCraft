@@ -23,7 +23,7 @@ impl Tool for AddText {
                 "cy": num("Centre y in the document's unit (from the bottom edge of the material)."),
                 "text": string("The text to write."),
                 "height": num("Letter height in the document's unit (default 20)."),
-                "font": string("A font family (\"Arial\") or full font name (\"Arial Bold\") from list_fonts; default: the built-in font."),
+                "font": string("A font family (\"Arial\"), a full font name (\"Arial Bold\") or a single-line font (\"Relief SingleLine\") from list_fonts; default: the built-in font."),
                 "bold": boolean("Bold, if the font's family has a bold style (default false)."),
                 "italic": boolean("Italic, if the font's family has an italic style (default false)."),
             }),

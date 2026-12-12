@@ -1,5 +1,6 @@
 //! The font field of a text: a button with the chosen font's name, and below it a list of every font
 //! on this computer to choose from — searchable, each row showing the text itself set in that font.
+//! The built-in fonts come first: the one for outlines, then the single-line fonts for engraving.
 //!
 //! The previews are drawn from the very letter outlines the drawing and the toolpaths use
 //! (`shape_edit::forms::text_preview`), filled and anti-aliased into a small picture. That happens in
@@ -47,6 +48,17 @@ struct Done {
     image: Option<ColorImage>,
 }
 
+/// A row of the list: the built-in font, a built-in single-line font, an installed family.
+#[derive(Clone, Copy)]
+enum Row {
+    BuiltIn,
+    SingleLine(&'static shape_edit::single_line::SingleLine),
+    Family(&'static fonts::Family),
+}
+
+/// How thick a single-line font's strokes are drawn in its preview, as a share of the capital height.
+const STROKE: f64 = 0.07;
+
 /// The font picker's state: the search words, the previews drawn so far and the thread drawing them.
 #[derive(Default)]
 pub struct FontPicker {
@@ -67,11 +79,15 @@ impl FontPicker {
         let before = font.clone();
         let current = fonts::find(font);
         let family = current.and_then(|f| fonts::family_of(&f.name));
-        let built_in = t!("%{name} (eingebaut)", name = fonts::BUILT_IN);
-        let shown = match family {
-            Some(fam) => fam.name.clone(),
-            None if font.is_empty() => built_in.clone(),
-            None => font.clone(),
+        let single = shape_edit::single_line::find(font);
+        // WHY the name alone: whether a font comes with the program or from the computer is all one
+        // to whoever picks it
+        let built_in = fonts::BUILT_IN.to_string();
+        let shown = match (family, single) {
+            (Some(fam), _) => fam.name.clone(),
+            (None, Some(s)) => s.name.clone(),
+            (None, None) if font.is_empty() => built_in.clone(),
+            (None, None) => font.clone(),
         };
         let popup = ui.make_persistent_id("font_picker");
         // the width there is: a long family name is shortened, not widening the panel
@@ -91,25 +107,40 @@ impl FontPicker {
             }
             ui.add_space(4.0);
             let words = self.search.to_lowercase();
-            // (the family shown, the face its preview is set in, chosen now) — the built-in font first
-            let mut rows: Vec<(String, String, Option<&'static fonts::Family>)> = Vec::new();
+            // (the name shown, the face its preview is set in, the row) — the built-in fonts first
+            let mut rows: Vec<(String, String, Row)> = Vec::new();
             if words.is_empty() || built_in.to_lowercase().contains(&words) {
-                rows.push((built_in.clone(), String::new(), None));
+                rows.push((built_in.clone(), String::new(), Row::BuiltIn));
             }
-            rows.extend(fonts::families().iter().filter(|f| words.is_empty() || f.name.to_lowercase().contains(&words)).map(|f| (f.name.clone(), f.regular().name.clone(), Some(f))));
+            // WHY "single-line" searchable too: it is how they are found among hundreds of fonts
+            let kind = t!("Einstrich, zum Gravieren");
+            for f in shape_edit::single_line::all() {
+                let label = format!("{} · {kind}", f.name);
+                if words.is_empty() || label.to_lowercase().contains(&words) {
+                    rows.push((label, f.name.clone(), Row::SingleLine(f)));
+                }
+            }
+            rows.extend(fonts::families().iter().filter(|f| words.is_empty() || f.name.to_lowercase().contains(&words)).map(|f| (f.name.clone(), f.regular().name.clone(), Row::Family(f))));
             if rows.is_empty() {
                 ui.label(egui::RichText::new(t!("Keine passende Schrift")).color(muted()));
                 return;
             }
-            egui::ScrollArea::vertical().max_height(ROW_H * 8.0).auto_shrink([false, true]).show_rows(ui, ROW_H, rows.len(), |ui, range| {
-                for (label, face, fam) in &rows[range] {
-                    let chosen = match fam {
-                        Some(fam) => family.is_some_and(|f| f.name == fam.name),
-                        None => font.is_empty(),
+            // WHY a least height for the list: egui lays a popup out in the size it had the time
+            // before, so after a search that found two fonts the list would stay two rows tall
+            egui::ScrollArea::vertical().max_height(ROW_H * 8.0).min_scrolled_height(ROW_H * 8.0).auto_shrink([false, true]).show_rows(ui, ROW_H, rows.len(), |ui, range| {
+                for (label, face, row) in &rows[range] {
+                    let chosen = match row {
+                        Row::Family(fam) => family.is_some_and(|f| f.name == fam.name),
+                        Row::SingleLine(s) => *font == s.name,
+                        Row::BuiltIn => font.is_empty(),
                     };
                     let sample = if sample.is_empty() { label.as_str() } else { sample.as_str() };
                     if self.row(ui, face, label, sample, chosen) {
-                        *font = fam.map_or(String::new(), |fam| fam.closest(weight, italic).name.clone());
+                        *font = match row {
+                            Row::Family(fam) => fam.closest(weight, italic).name.clone(),
+                            Row::SingleLine(s) => s.name.clone(),
+                            Row::BuiltIn => String::new(),
+                        };
                         ui.memory_mut(|m| m.close_popup());
                     }
                 }
@@ -119,10 +150,10 @@ impl FontPicker {
         crate::props::label(ui, &t!("Stil"));
         if let Some(fam) = family {
             style_row(ui, font, fam);
-        } else if font.is_empty() {
-            // the built-in font has one style only: the switches show, greyed out, and say why
+        } else if font.is_empty() || single.is_some() {
+            // the built-in fonts have one style only: the switches show, greyed out, and say why
             ui.horizontal(|ui| {
-                let why = t!("Die eingebaute Schrift hat nur einen Schnitt – für Fett und Kursiv eine andere Schrift wählen");
+                let why = t!("Diese Schrift hat nur einen Schnitt – für Fett und Kursiv eine andere Schrift wählen");
                 ui.add_enabled(false, egui::SelectableLabel::new(false, egui::RichText::new(t!("F")).strong())).tip(&Tip::new(t!("Fett"), "").when_disabled(why.clone()));
                 ui.add_enabled(false, egui::SelectableLabel::new(false, egui::RichText::new(t!("K")).italics())).tip(&Tip::new(t!("Kursiv"), "").when_disabled(why.clone()));
             });
@@ -264,10 +295,15 @@ fn spawn(ctx: egui::Context) -> (Sender<Job>, Receiver<Done>) {
 }
 
 /// Fill the letter outlines (capital height 1) into a white picture whose alpha is the coverage, at
-/// most `size` pixels: the outlines filled by the nonzero rule (as fonts are), smoothed with four
-/// samples per pixel row and exact coverage across. `None` when there is nothing to draw.
+/// most `size` pixels: the outlines filled by the nonzero rule (as fonts are), a single-line font's
+/// open strokes drawn [`STROKE`] thick, smoothed with four samples per pixel row and exact coverage
+/// across. `None` when there is nothing to draw.
 fn rasterize(letters: &[Contour], size: [usize; 2]) -> Option<ColorImage> {
     let (lo, hi) = shape_edit::geometry::bounds_of(letters)?;
+    // WHY each piece of a stroke as a thin box of its own, a little longer than the piece: filled
+    // like an outline, the boxes overlap where the pieces meet, so a stroke shows without gaps
+    let boxes: Vec<Contour> = letters.iter().filter(|c| !c.closed).flat_map(|c| c.pts.windows(2).filter_map(|w| stroke_box(w[0], w[1], STROKE / 2.0))).collect();
+    let letters: Vec<&Contour> = letters.iter().filter(|c| c.closed).chain(&boxes).collect();
     let h = size[1].max(1);
     let s = h as f64 / (FRAME.1 - FRAME.0);
     let w = (((hi[0] - lo[0]) * s).ceil() as usize + 2).clamp(1, size[0].max(1));
@@ -275,8 +311,7 @@ fn rasterize(letters: &[Contour], size: [usize; 2]) -> Option<ColorImage> {
         .iter()
         .flat_map(|c| {
             let n = c.pts.len();
-            let m = if c.closed { n } else { n.saturating_sub(1) };
-            (0..m).map(move |i| (c.pts[i], c.pts[(i + 1) % n]))
+            (0..n).map(move |i| (c.pts[i], c.pts[(i + 1) % n]))
         })
         .collect();
     let mut alpha = vec![0f32; w * h];
@@ -307,6 +342,20 @@ fn rasterize(letters: &[Contour], size: [usize; 2]) -> Option<ColorImage> {
     Some(ColorImage::from_rgba_unmultiplied([w, h], &rgba))
 }
 
+/// The piece of a stroke from `a` to `b`, `half` to either side and beyond either end, as an outline
+/// turning anticlockwise (all such boxes add up where they overlap); `None` for a piece of no length.
+fn stroke_box(a: shape_edit::Pt, b: shape_edit::Pt, half: f64) -> Option<Contour> {
+    let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+    if len < 1e-12 {
+        // a dot (as an i's, in some fonts) is a square
+        return Some(Contour::closed(vec![[a[0] - half, a[1] - half], [a[0] + half, a[1] - half], [a[0] + half, a[1] + half], [a[0] - half, a[1] + half]]));
+    }
+    let d = [(b[0] - a[0]) / len * half, (b[1] - a[1]) / len * half];
+    let n = [-d[1], d[0]];
+    let (a, b) = ([a[0] - d[0], a[1] - d[1]], [b[0] + d[0], b[1] + d[1]]);
+    Some(Contour::closed(vec![[a[0] - n[0], a[1] - n[1]], [b[0] - n[0], b[1] - n[1]], [b[0] + n[0], b[1] + n[1]], [a[0] + n[0], a[1] + n[1]]]))
+}
+
 /// Add `weight` × how much of each pixel the span `x0..x1` covers to `row`.
 fn cover(row: &mut [f32], x0: f64, x1: f64, weight: f32) {
     let (x0, x1) = (x0.max(0.0), x1.min(row.len() as f64));
@@ -334,6 +383,58 @@ mod tests {
         assert!(a(0.15, 0.0) > 250, "the ring is filled");
         assert!(a(0.5, 0.0) < 5, "the hole stays open");
         assert!(a(0.5, 0.65) < 5, "nothing above the letter");
+    }
+
+    #[test]
+    fn a_single_line_font_shows_its_strokes() {
+        let strokes = shape_edit::forms::text_preview("Twin Sans", "O", 1.0);
+        assert!(!strokes.is_empty() && strokes.iter().all(|c| !c.closed));
+        let img = rasterize(&strokes, [400, 100]).expect("something to draw");
+        assert!(img.pixels.iter().filter(|p| p.a() > 200).count() > 50, "the strokes are drawn, not left out");
+        // the inside of the O stays empty
+        let [w, h] = img.size;
+        let (lo, hi) = shape_edit::geometry::bounds_of(&strokes).unwrap();
+        let s = h as f64 / (FRAME.1 - FRAME.0);
+        let (cx, cy) = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0);
+        let at = img.pixels[((FRAME.1 - cy) * s) as usize * w + ((cx - lo[0]) * s + 1.0) as usize].a();
+        assert!(at < 5, "the O is not filled: {at}");
+    }
+
+    #[test]
+    fn the_list_is_as_tall_as_ever_after_a_search_that_found_little() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, true);
+        let mut picker = FontPicker::default();
+        let mut font = String::new();
+        // the popup opened under the font field; its height after each frame
+        let mut frame = |picker: &mut FontPicker| {
+            let mut popup = egui::Id::NULL;
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 900.0))), ..Default::default() };
+            let _ = ctx.run(input, |ctx| {
+                egui::SidePanel::left("panel").show(ctx, |ui| {
+                    popup = ui.make_persistent_id("font_picker");
+                    ui.memory_mut(|m| m.open_popup(popup));
+                    picker.show(ui, &mut font, "Text");
+                });
+            });
+            ctx.memory(|m| m.area_rect(popup)).map_or(0.0, |r| r.height())
+        };
+        for _ in 0..3 {
+            frame(&mut picker);
+        }
+        // (as many rows as there are fonts, up to eight: the built-in ones at least)
+        let full = frame(&mut picker);
+        picker.search = shape_edit::single_line::all()[0].name.clone();
+        for _ in 0..3 {
+            frame(&mut picker);
+        }
+        let found = frame(&mut picker);
+        assert!(found < full - ROW_H, "one font found: the list as short as that, {found} of {full}");
+        picker.search.clear();
+        for _ in 0..3 {
+            frame(&mut picker);
+        }
+        assert_eq!(frame(&mut picker), full, "every font again, in a list as tall as before");
     }
 
     #[test]

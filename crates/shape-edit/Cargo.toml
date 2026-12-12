@@ -9,6 +9,7 @@ cnc-geom = { path = "../cnc-geom" }
 epaint_default_fonts = "0.29.1"
 geo = "0.33"
 memmap2 = "0.9"
+roxmltree = "0.20"
 serde = { version = "1", features = ["derive"] }
 ttf-parser = "0.25"
 uuid = { version = "1.29", features = ["v4", "serde"] }

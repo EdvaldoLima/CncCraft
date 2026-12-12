@@ -184,12 +184,12 @@ steuert es.</p>
 <p><em>No parameters.</em></p>
 <p><em>Returns:</em> JSON {"material", "tools": [{"name", "kind", "diameter"}]}.</p>
 <h3 id="cmd-list_fonts"><code>list_fonts</code></h3>
-<p>List the fonts a text can be set in: the built-in font and every installed font family with its styles (regular, bold, italic …). `search` keeps the families whose name contains it.</p>
+<p>List the fonts a text can be set in: the built-in font, the built-in single-line fonts (letters of open strokes, for engraving along the line; one style each) and every installed font family with its styles (regular, bold, italic …). `search` keeps the fonts whose name contains it.</p>
 <table>
 <tr><th>Parameter</th><th>Type</th><th>Required</th><th>Values</th><th>Meaning</th></tr>
-<tr><td><code>search</code></td><td>string</td><td>no</td><td></td><td>Only families whose name contains this (any case).</td></tr>
+<tr><td><code>search</code></td><td>string</td><td>no</td><td></td><td>Only fonts whose name contains this (any case).</td></tr>
 </table>
-<p><em>Returns:</em> JSON {"built_in", "families": [{"family", "styles": [{"font", "style", "weight", "italic"}]}]}.</p>
+<p><em>Returns:</em> JSON {"built_in", "single_line": [name], "families": [{"family", "styles": [{"font", "style", "weight", "italic"}]}]}.</p>
 <h3 id="cmd-window"><code>window</code></h3>
 <p>Report the window size, whether the cursor is still playing (busy), which side panels are open, the view (2d or 3d), the replay speed and the recording. With width and/or height (logical points), it resizes the window first — set a steady size before recording_start. With format it sets the window to the shape a platform prefers and a following recording_start records at that platform's size (a screen too small for it gives a smaller video of the same shape).</p>
 <table>
@@ -258,7 +258,7 @@ steuert es.</p>
 <tr><td><code>cy</code></td><td>number</td><td>yes</td><td></td><td>Centre y in the document's unit (from the bottom edge of the material).</td></tr>
 <tr><td><code>text</code></td><td>string</td><td>yes</td><td></td><td>The text to write.</td></tr>
 <tr><td><code>bold</code></td><td>boolean</td><td>no</td><td></td><td>Bold, if the font's family has a bold style (default false).</td></tr>
-<tr><td><code>font</code></td><td>string</td><td>no</td><td></td><td>A font family ("Arial") or full font name ("Arial Bold") from list_fonts; default: the built-in font.</td></tr>
+<tr><td><code>font</code></td><td>string</td><td>no</td><td></td><td>A font family ("Arial"), a full font name ("Arial Bold") or a single-line font ("Relief SingleLine") from list_fonts; default: the built-in font.</td></tr>
 <tr><td><code>height</code></td><td>number</td><td>no</td><td></td><td>Letter height in the document's unit (default 20).</td></tr>
 <tr><td><code>italic</code></td><td>boolean</td><td>no</td><td></td><td>Italic, if the font's family has an italic style (default false).</td></tr>
 </table>

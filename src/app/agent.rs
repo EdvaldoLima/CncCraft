@@ -345,7 +345,8 @@ impl App {
             .filter(|f| f.name.to_lowercase().contains(&words))
             .map(|f| serde_json::json!({"family": f.name, "styles": f.faces.iter().map(|x| serde_json::json!({"font": x.name, "style": x.style, "weight": x.weight, "italic": x.italic})).collect::<Vec<_>>()}))
             .collect();
-        serde_json::json!({"built_in": shape_edit::fonts::BUILT_IN, "families": families}).to_string()
+        let single_line: Vec<&str> = shape_edit::single_line::all().iter().map(|f| f.name.as_str()).filter(|n| n.to_lowercase().contains(&words)).collect();
+        serde_json::json!({"built_in": shape_edit::fonts::BUILT_IN, "single_line": single_line, "families": families}).to_string()
     }
 
     /// Delete shapes by id.

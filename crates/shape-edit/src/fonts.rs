@@ -117,6 +117,10 @@ pub fn resolve(name: &str, bold: bool, italic: bool) -> Option<String> {
     if name.is_empty() || name.eq_ignore_ascii_case(BUILT_IN) {
         return Some(String::new());
     }
+    // a single-line font has its one style only
+    if let Some(single) = crate::single_line::all().iter().find(|f| f.name.eq_ignore_ascii_case(name)) {
+        return Some(single.name.clone());
+    }
     let fam = match find(name) {
         Some(f) if !bold && !italic => return Some(f.name.clone()),
         Some(f) => family_of(&f.name)?,
@@ -140,9 +144,10 @@ pub fn with_italic(name: &str, on: bool) -> Option<&'static str> {
     family_of(name)?.faces.iter().filter(|f| f.italic == on).min_by_key(|f| f.weight.abs_diff(me.weight)).map(|f| f.name.as_str())
 }
 
-/// Whether the font `name` can be used here: the built-in one (the empty name) always can.
+/// Whether the font `name` can be used here: the built-in ones (the empty name, the single-line
+/// fonts) always can.
 pub fn is_available(name: &str) -> bool {
-    name.is_empty() || find(name).is_some()
+    name.is_empty() || crate::single_line::find(name).is_some() || find(name).is_some()
 }
 
 /// Run `f` on the font named `name`, loading and keeping it on first use. The built-in font stands
