@@ -155,6 +155,9 @@ struct Span {
     corner_from: bool,
     corner_to: bool,
     shape: Shape,
+    /// Made straight when a joint in it was taken out: it runs from and to these, the joints that
+    /// were its ends then.
+    straight: Option<(P, P)>,
 }
 
 /// `ring` (closed, the first point not repeated) as lines and arcs within `settings.tolerance`.
@@ -283,7 +286,7 @@ impl Ctx<'_> {
                 self.closest(&points, from, to)
             }
         };
-        out.push(Span { from, to, corner_from, corner_to, shape });
+        out.push(Span { from, to, corner_from, corner_to, shape, straight: None });
     }
 
     /// Neighbours that are no corner apart and together still fit one line or arc, joined; again
@@ -299,7 +302,7 @@ impl Ctx<'_> {
                 let to = if j == 0 { b.to + self.pts.len() } else { b.to };
                 if !a.corner_to && spans.len() > 1 {
                     if let Ok(shape) = self.choose(&self.fitted(a.from, to, a.corner_from, b.corner_to)) {
-                        spans[i] = Span { from: a.from, to, corner_from: a.corner_from, corner_to: b.corner_to, shape };
+                        spans[i] = Span { from: a.from, to, corner_from: a.corner_from, corner_to: b.corner_to, shape, straight: None };
                         spans.remove(j);
                         if j == 0 {
                             // WHY it stays last, its end past the ring's: moved first, its start
@@ -320,7 +323,10 @@ impl Ctx<'_> {
     }
 
     /// The joint (as [`Ctx::contour`] puts it) within `reach` of `d` taken out: the two spans it
-    /// joins become one. // WHY not below 3 spans: two, joined, would be one piece meeting itself.
+    /// joins become one straight line between the joints at their other ends, which stay where
+    /// they are. // WHY not below 3 spans: two, joined, would be one piece meeting itself.
+    // WHY straight, not fitted anew: the person takes a point out to have its neighbours joined
+    // directly; a fit of the trace between them can be an arc far off it, even a loop
     fn drop_joint(&self, spans: &mut Vec<Span>, d: P, reach: f64) {
         let n = spans.len();
         if n < 3 {
@@ -331,9 +337,9 @@ impl Ctx<'_> {
         let (a, b) = (spans[i], spans[k]);
         // round the ring, as in `merge`: joined with the first, the last span's end runs past the ring's
         let to = if k == 0 { b.to + self.pts.len() } else { b.to };
-        let points = self.fitted(a.from, to, a.corner_from, b.corner_to);
-        let shape = self.choose(&points).unwrap_or_else(|_| self.closest(&points, a.from, to));
-        spans[i] = Span { from: a.from, to, corner_from: a.corner_from, corner_to: b.corner_to, shape };
+        let (start, end) = (self.joint(&spans[(i + n - 1) % n], &a), self.joint(&b, &spans[(k + 1) % n]));
+        let shape = Shape::Line(Line::through(start, end));
+        spans[i] = Span { from: a.from, to, corner_from: a.corner_from, corner_to: b.corner_to, shape, straight: Some((start, end)) };
         spans.remove(k);
     }
 
@@ -372,9 +378,17 @@ impl Ctx<'_> {
         Contour { vertices }
     }
 
-    /// Where span `a` ends and `b` begins: at a corner between two lines, where the lines cross
-    /// (the corner as it was before the trace rounded it); else half way between the two shapes.
+    /// Where span `a` ends and `b` begins: where a span made straight ([`Span::straight`]) has its
+    /// end; at a corner between two lines, where the lines cross (the corner as it was before the
+    /// trace rounded it); else half way between the two shapes.
     fn joint(&self, a: &Span, b: &Span) -> P {
+        // a span made straight keeps its ends where they were, so its neighbours don't move
+        if let Some((start, _)) = b.straight {
+            return start;
+        }
+        if let Some((_, end)) = a.straight {
+            return end;
+        }
         let p = self.at(b.from);
         if let (Shape::Line(la), Shape::Line(lb), true) = (a.shape, b.shape, a.corner_to) {
             if let Some(x) = la.crossing(&lb) {

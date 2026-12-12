@@ -199,3 +199,30 @@ fn a_vertex_taken_out_joins_its_two_pieces_into_one() {
     // a point near no vertex changes nothing
     assert_eq!(simplify_dropping(&ring, &s, &[[35.0, 75.0]], 1.0), Some(all));
 }
+
+#[test]
+fn a_vertex_taken_out_leaves_its_neighbours_where_they_were_joined_straight() {
+    // the phone again; out the vertex where the right side meets its upper arc, and then its
+    // neighbour too: no arc may come of it, and no other vertex may move
+    let ring = rounded_rect(70.0, 150.0, 8.0, 0.05, 0.0);
+    let s = Settings::default();
+    let all = simplify(&ring, &s).expect("a contour");
+    let n = all.vertices.len();
+    let j = all.vertices.iter().position(|v| (v.p[0] - 70.0).abs() < 0.5 && (v.p[1] - 8.0).abs() < 1.0).expect("the vertex at (70, 8)");
+    let (before, at, after) = (all.vertices[(j + n - 1) % n].p, all.vertices[j].p, all.vertices[(j + 1) % n].p);
+    let fewer = simplify_dropping(&ring, &s, &[at], 1.0).expect("a contour");
+    let same = |a: P, b: P| dist(a, b) < 1e-9;
+    for v in all.vertices.iter().filter(|v| !same(v.p, at)) {
+        assert!(fewer.vertices.iter().any(|w| same(w.p, v.p)), "{:?} stays where it was", v.p);
+    }
+    let k = fewer.vertices.iter().position(|v| same(v.p, before)).expect("the one before");
+    assert_eq!(fewer.vertices[k].bulge, 0.0, "a straight line, no arc");
+    assert!(same(fewer.vertices[(k + 1) % fewer.vertices.len()].p, after), "straight on to the one after");
+    // the one after out as well: the line runs on from the same vertex to the next
+    let next = all.vertices[(j + 2) % n].p;
+    let fewer = simplify_dropping(&ring, &s, &[at, after], 1.0).expect("a contour");
+    assert_eq!(fewer.vertices.len(), n - 2);
+    let k = fewer.vertices.iter().position(|v| same(v.p, before)).expect("the one before");
+    assert_eq!(fewer.vertices[k].bulge, 0.0);
+    assert!(same(fewer.vertices[(k + 1) % fewer.vertices.len()].p, next));
+}
