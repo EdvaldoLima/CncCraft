@@ -1,3 +1,10 @@
+# [2.26.0](https://github.com/freegroup/CncCraft/compare/v2.25.0...v2.26.0) (2026-12-12)
+
+
+### Features
+
+* single-line fonts for engraving and stencil text: Relief SingleLine and Twin Sans come with the program, their letters open strokes of smooth curves for the slot toolpath (Relief with its kerning); "Stencil" holds the insides of the letters (O, A, B …) with bridges of a width to set (3 mm); the letter spacing is a number field with ▲▼ and ↑↓ (⇧ ten steps); the font list stays as tall as it should after a search, shows the built-in font by its name alone, and alignment and line spacing of a text are gone again (its lines stand centred, as far apart as the font sets them) ([88b891f](https://github.com/freegroup/CncCraft/commit/88b891f12caa473139507f3a7bb93f47a2c59498)), closes [#126](https://github.com/freegroup/CncCraft/issues/126)
+
 # [2.25.0](https://github.com/freegroup/CncCraft/compare/v2.24.0...v2.25.0) (2026-12-12)
 
 
