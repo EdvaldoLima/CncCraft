@@ -1564,6 +1564,7 @@
  "Zeichenabstand": "Letter spacing",
  "Zeilenabstand": "Line spacing",
  "Zusätzlicher Abstand zwischen den Buchstaben, in Prozent der Höhe; unter 0 rücken sie zusammen.": "Extra room between the letters, in percent of the height; below 0 they come closer.",
- "Zeigt das ganze Bild wieder. Hineinzoomen mit dem Mausrad oder zwei auseinandergezogenen Fingern, verschieben durch Ziehen.": "Shows the whole picture again. Zoom in with the mouse wheel or by spreading two fingers, move it by dragging.",
- "Das ganze Bild ist schon zu sehen. Mit dem Mausrad oder zwei auseinandergezogenen Fingern auf dem Trackpad hineinzoomen.": "The whole picture is in view already. Zoom in with the mouse wheel or by spreading two fingers on the trackpad."
+ "Zeigt das ganze Bild wieder. Im Bild zoomt Scrollen zum Mauszeiger hin, Ziehen verschiebt es.": "Shows the whole picture again. In the picture, scrolling zooms toward the pointer and dragging moves it.",
+ "Das ganze Bild ist schon zu sehen. Zum Hineinzoomen über dem Bild scrollen.": "The whole picture is in view already. Scroll over the picture to zoom in.",
+ "Scrollen: zoomen · Ziehen: verschieben": "Scroll: zoom · drag: move"
 }

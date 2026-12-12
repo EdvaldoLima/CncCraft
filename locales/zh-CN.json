@@ -1564,6 +1564,7 @@
  "Zeichenabstand": "字符间距",
  "Zeilenabstand": "行距",
  "Zusätzlicher Abstand zwischen den Buchstaben, in Prozent der Höhe; unter 0 rücken sie zusammen.": "字母之间额外的间距，以字高的百分比表示；小于 0 时字母靠拢。",
- "Zeigt das ganze Bild wieder. Hineinzoomen mit dem Mausrad oder zwei auseinandergezogenen Fingern, verschieben durch Ziehen.": "重新显示整幅图像。用鼠标滚轮或双指张开放大，拖动可移动图像。",
- "Das ganze Bild ist schon zu sehen. Mit dem Mausrad oder zwei auseinandergezogenen Fingern auf dem Trackpad hineinzoomen.": "已显示整幅图像。可用鼠标滚轮或在触控板上双指张开放大。"
+ "Zeigt das ganze Bild wieder. Im Bild zoomt Scrollen zum Mauszeiger hin, Ziehen verschiebt es.": "重新显示整幅图像。在图像上滚动会朝鼠标指针缩放，拖动可移动图像。",
+ "Das ganze Bild ist schon zu sehen. Zum Hineinzoomen über dem Bild scrollen.": "已显示整幅图像。在图像上滚动即可放大。",
+ "Scrollen: zoomen · Ziehen: verschieben": "滚动：缩放 · 拖动：移动"
 }

@@ -16,7 +16,7 @@ pub(crate) struct ScrollMove {
 /// Which kind of device scrolled this frame: `Some(true)` a mouse wheel (it scrolls in lines or
 /// pages), `Some(false)` a trackpad, `None` when nothing scrolled. A mouse that scrolls smoothly in
 /// points (a Magic Mouse) counts as a trackpad: it is stroked like one.
-pub(crate) fn wheel_scrolled(events: &[Event]) -> Option<bool> {
+pub(super) fn wheel_scrolled(events: &[Event]) -> Option<bool> {
     events.iter().rev().find_map(|e| match e {
         Event::MouseWheel { unit, .. } => Some(*unit != MouseWheelUnit::Point),
         _ => None,

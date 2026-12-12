@@ -113,8 +113,6 @@ pub struct ScanWindow {
     camera_texture: Option<(egui::TextureHandle, u64)>,
     /// How far the picture is zoomed in and moved.
     view: preview::View,
-    /// The device that scrolled last was a mouse wheel (it zooms), not a trackpad (it moves).
-    scroll_by_wheel: bool,
 }
 
 impl ScanWindow {
@@ -148,7 +146,6 @@ impl ScanWindow {
             texture: None,
             camera_texture: None,
             view: preview::View::default(),
-            scroll_by_wheel: true,
         }
     }
 
@@ -419,6 +416,7 @@ impl ScanWindow {
             self.picture_ui(ui, rect, &resp, &state, outline);
             if fitted.is_some() {
                 self.whole_view_button(ui, rect);
+                navigation_hint(ui, rect);
             }
             if let Some(galley) = footer {
                 let at = Pos2::new(rect.center().x - galley.size().x / 2.0, rect.bottom() + 8.0);
@@ -446,20 +444,21 @@ impl ScanWindow {
         Some(preview::fit(room, size).0)
     }
 
-    /// Zoom and move the picture as in the drawing: the mouse wheel, a pinch or ⌘ + scroll zoom
-    /// toward the pointer, two fingers on a trackpad or a drag with any button move it. A click
-    /// stays a click (it turns the picture or takes a hole out).
+    /// Zoom and move the picture: any scroll, a pinch or ⌘ + scroll zoom toward the pointer, a
+    /// drag with any button moves it. A click stays a click (it turns the picture or takes a hole
+    /// out).
     fn navigate(&mut self, ui: &egui::Ui, resp: &egui::Response, fitted: Rect) {
-        use crate::app::navigation;
         // WHY every frame: the room changes with the window, and the picture with the step (the
         // camera's own, then the sheet); the view stays where the picture still fills its room
         self.view = self.view.moved(Vec2::ZERO, fitted);
         if resp.hovered() {
-            let (scroll, zoom, at, wheel) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.pointer.hover_pos(), navigation::wheel_scrolled(&i.events)));
-            if let Some(wheel) = wheel {
-                self.scroll_by_wheel = wheel;
-            }
-            let moved = navigation::scroll_move(scroll, self.scroll_by_wheel);
+            let (scroll, zoom, at) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.pointer.hover_pos()));
+            // WHY every scroll zooms here, unlike in the drawing (#79): a mouse that scrolls
+            // smoothly can not be told from a trackpad, so its scroll would only move the picture,
+            // and the picture is mostly seen whole, where there is nothing to move. ⌘ is no help
+            // either: macOS tells only the window in front which keys are held, and that is
+            // mostly the drawing.
+            let moved = crate::app::navigation::scroll_move(scroll, true);
             self.view = self.view.moved(moved.pan, fitted);
             if let (Some(at), true) = (at, zoom * moved.zoom != 1.0) {
                 self.view = self.view.zoomed(zoom * moved.zoom, at, fitted);
@@ -476,7 +475,7 @@ impl ScanWindow {
     fn whole_view_button(&mut self, ui: &mut egui::Ui, picture: Rect) {
         let at = Rect::from_min_size(picture.right_top() + Vec2::new(-36.0, 8.0), Vec2::splat(28.0));
         let whole = self.view.whole();
-        let tip = Tip::new(t!("Ganze Ansicht"), t!("Zeigt das ganze Bild wieder. Hineinzoomen mit dem Mausrad oder zwei auseinandergezogenen Fingern, verschieben durch Ziehen.")).when_disabled(t!("Das ganze Bild ist schon zu sehen. Mit dem Mausrad oder zwei auseinandergezogenen Fingern auf dem Trackpad hineinzoomen."));
+        let tip = Tip::new(t!("Ganze Ansicht"), t!("Zeigt das ganze Bild wieder. Im Bild zoomt Scrollen zum Mauszeiger hin, Ziehen verschiebt es.")).when_disabled(t!("Das ganze Bild ist schon zu sehen. Zum Hineinzoomen über dem Bild scrollen."));
         let clicked = ui.allocate_new_ui(egui::UiBuilder::new().max_rect(at), |ui| {
             ui.add_enabled_ui(!whole, |ui| crate::app::icons::icon_button_tip(ui, crate::app::Icon::ZoomFit, false, tip).clicked()).inner
         });
@@ -848,6 +847,16 @@ fn mean(pictures: &[Arc<Gray>]) -> Gray {
     Gray { width: first.width, height: first.height, pixels }
 }
 
+/// How the picture is zoomed and moved, at its bottom right: that a scroll zooms here, and not
+/// moves as in the drawing, is not to be guessed.
+fn navigation_hint(ui: &egui::Ui, picture: Rect) {
+    let painter = ui.painter().with_clip_rect(picture);
+    let galley = painter.layout_no_wrap(t!("Scrollen: zoomen · Ziehen: verschieben"), egui::FontId::proportional(12.0), Color32::WHITE);
+    let at = egui::Align2::RIGHT_BOTTOM.anchor_size(picture.right_bottom() - Vec2::splat(10.0), galley.size());
+    painter.rect_filled(at.expand(4.0), 3.0, Color32::from_black_alpha(170));
+    painter.galley(at.min, galley, Color32::WHITE);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -904,6 +913,55 @@ mod tests {
         window.simplify.tolerance = 0.4;
         window.outline();
         assert_eq!(window.simple().map(|s| s.joints.len()), Some(3));
+    }
+
+    #[test]
+    fn the_picture_zooms_with_any_scroll_and_a_pinch() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, false);
+        let mut window = ScanWindow::new(&ctx, Default::default());
+        let page = Gray { width: 20, height: 30, pixels: vec![240; 600] };
+        window.flat = Some((Shot { number: 1, gray: Arc::new(page) }, 20, 0.3));
+        window.step = Step::Preview;
+        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 800.0));
+        let frame = |window: &mut ScanWindow, events: Vec<egui::Event>| {
+            let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| window.scan_ui(ui, None, false, &|_| false));
+            });
+        };
+        let at = Pos2::new(300.0, 300.0);
+        frame(&mut window, vec![egui::Event::PointerMoved(at)]);
+        frame(&mut window, vec![egui::Event::PointerMoved(at)]);
+        frame(&mut window, vec![egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: Vec2::new(0.0, 3.0), modifiers: Default::default() }]);
+        for _ in 0..30 {
+            frame(&mut window, vec![]);
+        }
+        assert!(window.view.zoom > 1.2, "the wheel zooms: {:?}", window.view);
+        // a mouse that scrolls smoothly, as a trackpad does, zooms too, without ⌘: macOS tells
+        // this window of no key held while the drawing is in front
+        window.view = Default::default();
+        for _ in 0..20 {
+            frame(&mut window, vec![egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: Vec2::new(1.0, 2.0), modifiers: Default::default() }]);
+        }
+        for _ in 0..30 {
+            frame(&mut window, vec![]);
+        }
+        assert!(window.view.zoom > 1.05, "a smooth scroll zooms: {:?}", window.view);
+        // the same through the whole window, on the still, with a pinch
+        window.view = Default::default();
+        window.still = window.flat.as_ref().map(|f| f.0.clone());
+        window.step = Step::Post;
+        let mut asked = |events: Vec<egui::Event>| {
+            let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
+            let _ = ctx.run(input, |ctx| drop(window.show(ctx, false, &|_| false)));
+        };
+        asked(vec![egui::Event::PointerMoved(at)]);
+        asked(vec![egui::Event::PointerMoved(at)]);
+        asked(vec![egui::Event::Zoom(1.5)]);
+        asked(vec![]);
+        drop(asked);
+        assert!(window.view.zoom > 1.4, "a pinch zooms: {:?}", window.view);
     }
 
     #[test]
