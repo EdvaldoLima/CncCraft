@@ -250,6 +250,13 @@ fn to_line(p: Mm, a: Mm, b: Mm) -> f64 {
     ((p[0] - a[0]) * dy - (p[1] - a[1]) * dx).abs() / len
 }
 
+/// `ring` smoothed over `amount` mm as [`trace`] smooths what it finds, however few points it has:
+/// it is cut into points a pixel apart (`per_mm` to a mm) first, so that a long straight piece
+/// meets its corners as a traced edge does.
+pub fn smoothed(ring: &[Mm], amount: f64, per_mm: f64) -> Vec<Mm> {
+    smooth(&cnc_geom::resampled(ring, true, 1.0 / per_mm), amount, per_mm)
+}
+
 /// `ring` smoothed over `amount` mm — each point the mean of the ring within that distance along
 /// it — and then spared of points that the shape doesn't need (none more than a tenth of a pixel,
 /// at least a twentieth of a mm, off the edge, more for more smoothing).

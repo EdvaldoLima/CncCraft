@@ -2874,7 +2874,9 @@ impl App {
     fn keys(&mut self, ctx: &egui::Context) {
         // an open dialog takes every key: Delete, ⌘Z or the arrows must not change the drawing
         // behind it (egui has no modal windows, see dialogs::any_open)
-        if ctx.wants_keyboard_input() || dialogs::any_open(ctx) {
+        // WHY the scan window too where it is shown inside this one: its keys come here as well,
+        // and ⌘Z there undoes in its own outline, not in the drawing
+        if ctx.wants_keyboard_input() || dialogs::any_open(ctx) || self.scan.as_ref().is_some_and(|s| s.embedded()) {
             return;
         }
         let nudge = ctx.input(|i| {

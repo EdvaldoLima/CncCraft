@@ -3,7 +3,8 @@
 //! drawing (kept as a plugin, when so asked).
 
 use super::*;
-use crate::scan::{Asked, ScanWindow};
+use crate::scan::{Asked, Ring, ScanWindow};
+use cnc_vision::plugin::{Piece, Point};
 use cnc_vision::{sheet, Mm};
 
 impl App {
@@ -41,39 +42,55 @@ impl App {
         let _ = crate::safefile::write(&path, &sheet::pdf(&words)).and_then(|()| crate::desktop::open(&path));
     }
 
-    /// Put the scanned outline into the middle of the drawing (as a plugin shape, when it is kept
-    /// as a plugin), selected, as one undo step. Returns whether it was put in.
+    /// Put the scanned outline into the middle of the drawing, selected, as one undo step: each
+    /// edge a path or a circle of its own, as the scan window showed it (one plugin shape instead,
+    /// when it is kept as a plugin). Returns whether it was put in.
     fn take_scan(&mut self, taken: crate::scan::Taken) -> bool {
-        let drawing = taken.drawing;
         let view = self.in_view().unwrap_or(([0.0, 0.0], [self.doc.job.width, self.doc.job.height]));
         let at = [(view.0[0] + view.1[0]) / 2.0, (view.0[1] + view.1[1]) / 2.0];
         let before = self.snapshot();
-        let id = if let Some((name, key)) = &taken.plugin {
-            let [w, h] = drawing.size();
+        let ids = if let Some((name, key)) = &taken.plugin {
+            let [w, h] = taken.size;
             let help = t!("Gescannte Kontur, %{w} × %{h} mm", w = format!("{w:.1}"), h = format!("{h:.1}"));
-            if self.plugin_window.put(key, &cnc_vision::plugin::source(name, &help, &drawing)).is_err() {
+            let pieces: Vec<Piece> = taken.rings.iter().map(piece).collect();
+            if self.plugin_window.put(key, &cnc_vision::plugin::source(name, &help, &pieces)).is_err() {
                 return false;
             }
             self.plugins_changed(std::slice::from_ref(key));
             match self.doc.add_generated(key, cnc_plugins::Values::new(), at) {
-                Ok(id) => id,
+                Ok(id) => vec![id],
                 Err(_) => return false,
             }
         } else {
-            let ring = |r: &[Mm]| shape_edit::Path::new(r.iter().map(|p| [p[0] + at[0], p[1] + at[1]]).collect(), true);
-            let shape = if drawing.holes.is_empty() { Shape::Path(ring(&drawing.outer)) } else { Shape::Compound(shape_edit::Compound::new(std::iter::once(&drawing.outer).chain(&drawing.holes).map(|r| ring(r)).collect())) };
-            self.add_shape(shape)
+            let moved = |p: Mm| [p[0] + at[0], p[1] + at[1]];
+            // WHY no group or compound around them: a hole is a shape of its own, as one drawn by hand
+            taken
+                .rings
+                .iter()
+                .map(|ring| match ring.mapped(moved) {
+                    Ring::Circle { centre, radius } => self.add_shape(Shape::Circle(shape_edit::Circle::new(centre, radius))),
+                    Ring::Path(nodes) => self.add_shape(Shape::Spline(shape_edit::Spline::new(nodes, true))),
+                })
+                .collect()
         };
         // WHY: the active layer may be an image layer; an outline belongs on a vector layer
-        if let Some(item) = self.doc.shapes.iter_mut().find(|s| s.id == id) {
+        for item in self.doc.shapes.iter_mut().filter(|s| ids.contains(&s.id)) {
             item.layer = self.doc.layers.vector_layer_for(item.layer);
             self.doc.layers.set_visible(item.layer, true);
         }
         self.push_undo_from(before);
         self.start_page = false;
         self.mode = ViewMode::TwoD;
-        self.edit.selection = vec![id];
+        self.edit.selection = ids;
         self.recompute_all();
         true
+    }
+}
+
+/// `ring` as the plugin draws it.
+fn piece(ring: &Ring) -> Piece {
+    match ring {
+        Ring::Circle { centre, radius } => Piece::Circle { centre: *centre, radius: *radius },
+        Ring::Path(nodes) => Piece::Path(nodes.iter().map(|n| Point { pos: n.pos, into: n.cp_in, out: n.cp_out }).collect()),
     }
 }

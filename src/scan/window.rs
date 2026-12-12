@@ -9,6 +9,7 @@
 
 use super::{illustration, preview};
 use super::preview::Aim;
+use super::shape::{is_corner, At, Handle, Ring, Shape, CHORD_ERROR};
 use super::worker::{inner_of, Seen, Worker, PER_MM};
 use crate::app::tooltip::{Tip, WithTip};
 use crate::camera::{CameraFeed, FeedState, Purpose};
@@ -38,8 +39,12 @@ pub enum Asked {
 
 /// The outline to be put into the drawing.
 pub struct Taken {
-    /// As it is to be in the drawing ([`Outline::for_drawing`]): turned, without the holes taken out.
-    pub drawing: Outline,
+    /// As it is to be in the drawing, each edge a path or a circle of its own, as shown: turned,
+    /// the middle of its box at 0, y up (the sheet's runs down); the outer edge first, then the
+    /// holes not taken out.
+    pub rings: Vec<Ring>,
+    /// Its width and height (mm).
+    pub size: [f64; 2],
     /// To be kept as a plugin: its name and key.
     pub plugin: Option<(String, String)>,
 }
@@ -87,24 +92,31 @@ pub struct ScanWindow {
     /// How many pictures of the sheet came so far: each gets the next number.
     shots: u64,
     settings: Settings,
-    /// How far the picture is turned, and the outline traced on it with it (degrees, clockwise as
-    /// the sheet is seen, about the sheet's middle).
+    /// How far the picture is turned, and the outline with it (degrees, clockwise as the sheet is
+    /// seen, about the sheet's middle). Turning only turns: the outline is made on the picture as
+    /// it was taken, and turned as a whole.
     turn: f64,
-    /// Points (sheet mm, the picture unturned) of the holes taken out: a hole with one of them
-    /// in it is left out. Points, not hole numbers: a slider moved finds the holes anew.
-    removed: Vec<Mm>,
-    /// Points (sheet mm, the picture unturned) of the joints of the simplified outline taken out
-    /// with a right click: the joint nearest each is left out ([`cnc_tracecraft::simplify_dropping`]).
-    dropped: Vec<Mm>,
-    /// The outline traced, and what it was traced from (the picture's number, the settings, the turn).
+    /// The outline traced on the picture as it was taken, and what it was traced from (the
+    /// picture's number, the settings): in the preview, and to begin the outline on the still with.
     traced: Option<Outline>,
-    traced_from: Option<(u64, Settings, f64)>,
+    traced_from: Option<(u64, Settings)>,
     /// How the outline is made of straight lines and arcs on the still ([`cnc_tracecraft`]).
     simplify: cnc_tracecraft::Settings,
-    /// The traced outline simplified, and what simplifying made of it; with what it was made from
-    /// (the trace's, the simplifying's settings, the points of the holes taken out).
-    shaped: Option<(Outline, Simple)>,
-    shaped_from: Option<((u64, Settings, f64), cnc_tracecraft::Settings, Vec<Mm>, Vec<Mm>)>,
+    /// The outline on the still: the one the person makes, and every change works on.
+    shape: Option<Shape>,
+    /// What a slider held makes of `shape`: shown until it is let go, then it is `shape`.
+    trying: Option<Shape>,
+    /// The point chosen: its handles are shown, to be dragged.
+    selected: Option<At>,
+    /// The point or the handle being dragged.
+    dragging: Option<Dragging>,
+    /// The outline and the turn as they were when a point or a slider was taken: kept to be
+    /// undone once it is let go.
+    gesture: Option<(Shape, f64)>,
+    /// The outlines and turns before each change, the last on top: the window's own undo.
+    history: Vec<(Shape, f64)>,
+    /// What is shown: the outline, turned with the picture. As [`ScanWindow::outline`] made it last.
+    shown: Option<Shown>,
     as_plugin: bool,
     name: String,
     /// The plugin's name field was left empty: it says it is needed until something is typed.
@@ -113,6 +125,8 @@ pub struct ScanWindow {
     camera_texture: Option<(egui::TextureHandle, u64)>,
     /// How far the picture is zoomed in and moved.
     view: preview::View,
+    /// Shown inside the main window, as a window of it: there it gets the drawing's keys.
+    embedded: bool,
 }
 
 impl ScanWindow {
@@ -133,19 +147,23 @@ impl ScanWindow {
             shots: 0,
             settings: Settings::default(),
             turn: 0.0,
-            removed: Vec::new(),
-            dropped: Vec::new(),
             traced: None,
             traced_from: None,
             simplify: cnc_tracecraft::Settings::default(),
-            shaped: None,
-            shaped_from: None,
+            shape: None,
+            trying: None,
+            selected: None,
+            dragging: None,
+            gesture: None,
+            history: Vec::new(),
+            shown: None,
             as_plugin: false,
             name: String::new(),
             name_missed: false,
             texture: None,
             camera_texture: None,
             view: preview::View::default(),
+            embedded: false,
         }
     }
 
@@ -162,6 +180,7 @@ impl ScanWindow {
         let mut asked = Asked::Nothing;
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("scan_window"), builder, |ctx, class| {
             let frame = egui::Frame::central_panel(&ctx.style()).fill(crate::theme::panel()).inner_margin(egui::Margin::same(20.0));
+            self.embedded = class == egui::ViewportClass::Embedded;
             if class == egui::ViewportClass::Embedded {
                 let mut open = true;
                 egui::Window::new(&title).id(egui::Id::new("scan_window_embedded")).open(&mut open).resizable(true).default_size(size).frame(frame).show(ctx, |ui| asked = self.body(ui, can_save_plugins, has_plugin));
@@ -181,6 +200,12 @@ impl ScanWindow {
     /// What the camera is doing (starting, while there is none yet).
     fn feed_state(&self) -> FeedState {
         self.feed.as_ref().map_or(FeedState::Starting, CameraFeed::state)
+    }
+
+    /// Whether it is shown inside the main window, so that the keys pressed in it are the
+    /// drawing's too.
+    pub fn embedded(&self) -> bool {
+        self.embedded
     }
 
     /// The camera chosen for each set of cameras, with the person's choices in this window.
@@ -220,6 +245,9 @@ impl ScanWindow {
                             let still = Arc::new(mean(g));
                             self.gathering = None;
                             self.still = Some(self.shot(still));
+                            // a new still, a new outline
+                            (self.shape, self.trying, self.gesture, self.dragging, self.selected) = (None, None, None, None, None);
+                            self.history.clear();
                             self.step = Step::Post;
                         }
                     }
@@ -236,93 +264,202 @@ impl ScanWindow {
         }
     }
 
-    /// The outline as it is taken: traced anew on the turned picture when its picture, a slider or
-    /// the turn changed, without the holes taken out.
+    /// The outline as it is taken, turned with the picture, without the holes taken out: on the
+    /// still the one the person makes ([`Shape`]), in the preview as traced. What is shown
+    /// ([`Shown`]) is set with it.
+    // WHY made on the picture as taken, and only the result turned: turning is turning, no
+    // filter. Traced anew on the turned picture, the outline came out with its points elsewhere
+    // and some of them gone; turned as a whole, every point keeps its place on the object.
     fn outline(&mut self) -> Option<Outline> {
         let picture = self.picture()?.clone();
-        let from = (picture.number, self.settings, self.turn);
-        if self.traced_from != Some(from) {
-            // WHY the picture is turned and not the outline: the person sees what is traced, the
-            // tags turning with it, and the outline comes straight from what is shown. Only the
-            // inner area is turned, so no tag is turned into where the outline is looked for.
-            let mut flat = inner_of(&picture.gray);
-            if self.turn != 0.0 {
-                flat = flat.turned([flat.width as f64 / 2.0, flat.height as f64 / 2.0], self.turn);
+        let post = self.step == Step::Post;
+        // WHY traced on the still only until there is an outline: from then on that is the one
+        // truth, and the sliders work on it as it is, never on the picture again
+        if !post || self.shape.is_none() {
+            let from = (picture.number, self.settings);
+            if self.traced_from != Some(from) {
+                self.traced = outline::trace(&inner_of(&picture.gray), sheet::inner().0, PER_MM, &self.settings);
+                self.traced_from = Some(from);
             }
-            self.traced = outline::trace(&flat, sheet::inner().0, PER_MM, &self.settings);
-            self.traced_from = Some(from);
-        }
-        // WHY a step of its own after the trace, on the outline alone: off, everything is as it
-        // was; on, only the shape changes, and what takes it (holes, edges, the plugin) works on
-        // it as on any outline
-        if self.step == Step::Post {
-            let s = self.simplify;
-            let removed = self.removed_turned();
-            let dropped = self.turned_points(&self.dropped);
-            let shaped_from = (from, s, removed.clone(), dropped.clone());
-            if self.shaped_from.as_ref() != Some(&shaped_from) {
-                self.shaped = self.traced.clone().map(|o| simplified(o, &s, &removed, &dropped));
-                self.shaped_from = Some(shaped_from);
+            if post {
+                self.shape = self.traced.as_ref().map(|o| Shape::of(o, &self.simplify));
             }
         }
-        let mut o = self.all()?.clone();
-        let removed = self.removed_turned();
-        o.holes.retain(|h| !removed.iter().any(|p| outline::point_in_ring(*p, h)));
-        Some(o)
+        self.shown = match (post, self.trying.as_ref().or(self.shape.as_ref())) {
+            (true, Some(s)) => Some(self.shown_of(s)),
+            _ => self.traced.as_ref().map(|o| Shown { all: self.turned_outline(o), out: vec![false; o.holes.len()], joints: Vec::new(), circles: Vec::new(), chosen: None }),
+        };
+        let shown = self.shown.as_ref()?;
+        let holes = shown.all.holes.iter().zip(&shown.out).filter(|(_, out)| !**out).map(|(h, _)| h.clone()).collect();
+        Some(Outline { outer: shown.all.outer.clone(), holes })
     }
 
-    /// The outline with all its holes, the ones taken out too: on the still simplified, in the
-    /// preview as traced.
-    fn all(&self) -> Option<&Outline> {
-        match (self.step, &self.shaped) {
-            (Step::Post, Some((o, _))) => Some(o),
-            _ => self.traced.as_ref(),
-        }
+    /// `s` as it is shown: as points, turned with the picture.
+    fn shown_of(&self, s: &Shape) -> Shown {
+        let ring = |r: &Ring| self.turned_points(&r.points(CHORD_ERROR));
+        let all = Outline { outer: ring(&s.outer), holes: s.holes.iter().map(|h| ring(&h.ring)).collect() };
+        let joints = s.kept().flat_map(|(_, r)| r.nodes().iter().map(|n| self.turned(n.pos))).collect();
+        let circles = s.kept().filter_map(|(_, r)| if let Ring::Circle { centre, radius } = r { Some((self.turned(*centre), *radius)) } else { None }).collect();
+        let chosen = self.selected.and_then(|at| s.node(at)).map(|n| {
+            let handles = [(Handle::In, n.cp_in), (Handle::Out, n.cp_out)].into_iter().filter(|(_, h)| (h[0] - n.pos[0]).hypot(h[1] - n.pos[1]) > 1e-6);
+            (self.turned(n.pos), handles.map(|(which, h)| (which, self.turned(h))).collect())
+        });
+        Shown { all, out: s.holes.iter().map(|h| h.out).collect(), joints, circles, chosen }
     }
 
-    /// What simplifying made of the outline, on the still.
-    fn simple(&self) -> Option<&Simple> {
-        (self.step == Step::Post).then_some(self.shaped.as_ref()).flatten().map(|(_, s)| s)
+    /// `o` (sheet mm, the picture unturned) where it is in the turned picture.
+    fn turned_outline(&self, o: &Outline) -> Outline {
+        let ring = |r: &Vec<Mm>| self.turned_points(r);
+        Outline { outer: ring(&o.outer), holes: o.holes.iter().map(ring).collect() }
     }
 
     /// `points` (sheet mm, the picture unturned) where they are in the turned picture.
     fn turned_points(&self, points: &[Mm]) -> Vec<Mm> {
-        points.iter().map(|p| outline::turn(*p, sheet::middle(), self.turn)).collect()
+        points.iter().map(|p| self.turned(*p)).collect()
     }
 
-    /// The points of the holes taken out, where they are in the turned picture.
-    fn removed_turned(&self) -> Vec<Mm> {
-        self.removed.iter().map(|p| outline::turn(*p, sheet::middle(), self.turn)).collect()
+    /// `p` (sheet mm, the picture unturned) where it is in the turned picture.
+    fn turned(&self, p: Mm) -> Mm {
+        // WHY not turned by 0: the points stay exactly as they are
+        if self.turn == 0.0 {
+            p
+        } else {
+            outline::turn(p, sheet::middle(), self.turn)
+        }
+    }
+
+    /// `p` (sheet mm, in the turned picture) where it is in the picture unturned.
+    fn unturned(&self, p: Mm) -> Mm {
+        if self.turn == 0.0 {
+            p
+        } else {
+            outline::turn(p, sheet::middle(), -self.turn)
+        }
+    }
+
+    /// The outline on the still and the turn, as undoing brings them back.
+    fn state(&self) -> Option<(Shape, f64)> {
+        self.shape.clone().map(|s| (s, self.turn))
+    }
+
+    /// `before` kept to be undone, unless nothing changed since.
+    fn remember(&mut self, before: (Shape, f64)) {
+        if self.state().as_ref() != Some(&before) {
+            self.history.push(before);
+        }
+    }
+
+    /// `change` done, to be undone.
+    fn change(&mut self, change: impl FnOnce(&mut ScanWindow)) {
+        let before = self.state();
+        change(self);
+        if let Some(before) = before {
+            self.remember(before);
+        }
+    }
+
+    /// A point or a slider taken, `before` as it was then: kept until it is let go.
+    fn begin(&mut self, before: Option<(Shape, f64)>) {
+        if self.gesture.is_none() {
+            self.gesture = before;
+        }
+    }
+
+    /// Whatever was taken let go: what the slider made is the outline, and what was before is
+    /// kept to be undone.
+    fn settle(&mut self) {
+        if let Some(t) = self.trying.take() {
+            // WHY no point chosen any more: the slider made the outline's points anew
+            (self.shape, self.selected) = (Some(t), None);
+        }
+        if let Some(before) = self.gesture.take() {
+            self.remember(before);
+        }
+    }
+
+    /// The last change undone.
+    fn undo(&mut self) {
+        if let Some((shape, turn)) = self.history.pop() {
+            (self.shape, self.turn, self.trying, self.gesture, self.dragging, self.selected) = (Some(shape), turn, None, None, None, None);
+        }
+    }
+
+    /// What `what` makes of the outline as it was when its slider was taken, to be shown while
+    /// it is held.
+    // WHY from that, not from what was tried a frame before: a slider dragged passes many values
+    // on its way, and each would work on what the one before made of it
+    fn try_reshape(&mut self, what: Reshape) {
+        let (settings, simplify) = (self.settings, self.simplify);
+        self.trying = self.shape.as_ref().map(|s| match what {
+            Reshape::Area => s.without_holes_below(settings.min_area),
+            Reshape::Smoothing => s.smoothed(settings.smoothing, PER_MM, &simplify),
+            Reshape::Simplify => s.simplified(&simplify),
+        });
     }
 
     /// What the buttons would do at `p` (sheet mm, in the turned picture): left, near a line of
     /// the outline (within `reach` mm) where it runs straight, set that edge level or upright;
-    /// right, in a hole or near its line, take the hole out or back in. None when neither.
+    /// right, in a hole or near its line, take the hole out or back in; at a point, drag it or
+    /// take it out. None when nothing.
     fn aim_at(&self, p: Mm, reach: f64, shown: Option<&Outline>) -> Option<Aim> {
         let edge = shown.and_then(|o| {
             let near = std::iter::once(&o.outer).chain(&o.holes).map(|r| (outline::dist_to_ring(p, r), r)).filter(|(d, _)| *d <= reach).min_by(|a, b| a.0.total_cmp(&b.0));
             near.and_then(|(_, ring)| outline::edge_at(ring, p, EDGE_TOLERANCE, EDGE_LEAST))
         });
-        let hole = self.all().and_then(|o| o.holes.iter().find(|h| outline::point_in_ring(p, h) || outline::dist_to_ring(p, h) <= reach)).map(|h| {
-            let out = self.removed_turned().iter().any(|r| outline::point_in_ring(*r, h));
-            (h.clone(), out)
-        });
-        let joint = self.simple().and_then(|s| s.joints.iter().copied().map(|j| (j, (j[0] - p[0]).hypot(j[1] - p[1]))).filter(|(_, d)| *d <= reach).min_by(|a, b| a.1.total_cmp(&b.1))).map(|(j, _)| j);
-        (edge.is_some() || hole.is_some() || joint.is_some()).then(|| Aim { edge: edge.map(|e| (e, Aim::level(&e))), hole, joint })
+        let all = self.shown.as_ref();
+        let hole = all.and_then(|s| s.all.holes.iter().zip(&s.out).find(|(h, _)| outline::point_in_ring(p, h) || outline::dist_to_ring(p, h) <= reach)).map(|(h, out)| (h.clone(), *out));
+        let nearest = |points: &mut dyn Iterator<Item = Mm>| points.map(|j| (j, (j[0] - p[0]).hypot(j[1] - p[1]))).filter(|(_, d)| *d <= reach).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(j, _)| j);
+        let joint = all.and_then(|s| nearest(&mut s.joints.iter().copied()));
+        let handle = all.and_then(|s| s.chosen.as_ref()).and_then(|(_, hs)| nearest(&mut hs.iter().map(|(_, h)| *h)));
+        let bezier = joint.and_then(|j| self.node_shown_at(j)).and_then(|at| self.shape.as_ref()?.node(at)).is_some_and(|n| !is_corner(n));
+        // WHY no edge at a point or a handle: a click there chooses the point, a drag moves it
+        let edge = edge.filter(|_| joint.is_none() && handle.is_none());
+        (edge.is_some() || hole.is_some() || joint.is_some() || handle.is_some()).then(|| Aim { edge: edge.map(|e| (e, Aim::level(&e))), hole, joint, handle, bezier })
     }
 
-    /// The hole `hole` (as in [`ScanWindow::all`]) out, or back in when it was out.
-    fn toggle_hole(&mut self, hole: &[Mm]) {
-        let (middle, turn) = (sheet::middle(), self.turn);
-        let before = self.removed.len();
-        self.removed.retain(|r| !outline::point_in_ring(outline::turn(*r, middle, turn), hole));
-        if self.removed.len() == before {
-            // WHY a point inside it, kept unturned: a right click may be on its line, just outside;
-            // and unturned, the hole stays out when the turn is changed afterwards
-            if let Some(p) = inside(hole) {
-                self.removed.push(outline::turn(p, middle, -turn));
+    /// The node shown at `j` (sheet mm, turned).
+    fn node_shown_at(&self, j: Mm) -> Option<At> {
+        self.shape.as_ref()?.node_at(self.unturned(j))
+    }
+
+    /// The handle of the point chosen that is shown at `h` (sheet mm, turned).
+    fn handle_shown_at(&self, h: Mm) -> Option<(At, Handle)> {
+        let (_, handles) = self.shown.as_ref()?.chosen.as_ref()?;
+        Some((self.selected?, handles.iter().find(|(_, q)| *q == h)?.0))
+    }
+
+    /// The point shown at `j` (sheet mm, turned) a corner when it is a Bezier point, a Bezier
+    /// point when it is a corner; and chosen, so that its handles show.
+    fn toggle_point(&mut self, j: Mm) {
+        let Some(at) = self.node_shown_at(j) else { return };
+        self.change(|w| {
+            if let Some(s) = &mut w.shape {
+                s.toggle(at);
             }
-        }
+        });
+        self.selected = Some(at);
+    }
+
+    /// The point shown at `j` (sheet mm, turned) taken out.
+    fn take_out(&mut self, j: Mm) {
+        let Some(at) = self.node_shown_at(j) else { return };
+        self.change(|w| {
+            if let Some(s) = &mut w.shape {
+                s.take_out(at);
+            }
+        });
+        self.selected = None;
+    }
+
+    /// The hole shown as `ring` taken out, or back in when it was out.
+    fn toggle_hole(&mut self, ring: &[Mm]) {
+        let Some(i) = self.shown.as_ref().and_then(|s| s.all.holes.iter().position(|h| h == ring)) else { return };
+        self.change(|w| {
+            if let Some(h) = w.shape.as_mut().and_then(|s| s.holes.get_mut(i)) {
+                h.out = !h.out;
+            }
+        });
+        self.selected = None;
     }
 
     /// The plugin's key for the name typed.
@@ -334,6 +471,12 @@ impl ScanWindow {
     /// of its buttons.
     fn body(&mut self, ui: &mut egui::Ui, can_save_plugins: bool, has_plugin: &dyn Fn(&str) -> bool) -> Asked {
         let mut asked = Asked::Nothing;
+        // WHY its own undo, not the drawing's: nothing done here is in the drawing yet. Not in a
+        // text field, which undoes its own typing; with Ctrl too on a Mac, where ⌘ is the rule
+        let undo = ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Z, pressed: true, modifiers: m, .. } if (m.command || m.ctrl) && !m.shift && !m.alt)));
+        if self.step == Step::Post && undo && !ui.ctx().wants_keyboard_input() {
+            self.undo();
+        }
         let outline = if self.step == Step::Intro { None } else { self.outline() };
         egui::TopBottomPanel::bottom("scan_buttons").show_separator_line(false).frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(0.0, 6.0))).show_inside(ui, |ui| {
             crate::app::dialogs::dialog_buttons(ui, |ui| asked = self.buttons_ui(ui, outline.as_ref(), has_plugin));
@@ -374,17 +517,26 @@ impl ScanWindow {
                 let replaces = self.as_plugin && named && has_plugin(&self.key());
                 let ready = outline.is_some() && (!self.as_plugin || named);
                 let why = if outline.is_none() { t!("Kein Gegenstand erkannt") } else { t!("Erst einen Namen für das Plugin eingeben") };
-                let label = if replaces { t!("Ersetzen und speichern") } else { t!("Speichern") };
-                let tip = Tip::new(t!("Speichern"), t!("Legt den Umriss in Originalgröße in die Mitte der Zeichnung.")).when_disabled(why);
+                // WHY "Importieren", not "Speichern": the scanned outline goes into the drawing;
+                // nothing is written to a file (but the plugin, when asked for)
+                let label = if replaces { t!("Ersetzen und importieren") } else { t!("Importieren") };
+                let tip = Tip::new(t!("Importieren"), t!("Legt den Umriss in Originalgröße in die Mitte der Zeichnung.")).when_disabled(why);
                 if ui.add_enabled(ready, main_button(label)).tip(&tip).clicked() {
-                    if let Some(o) = outline {
+                    if let (Some(o), Some(s)) = (outline, &self.shape) {
                         let plugin = self.as_plugin.then(|| (self.name.trim().to_string(), self.key()));
-                        asked = Asked::Take(Taken { drawing: o.for_drawing(), plugin });
+                        // as `Outline::for_drawing`: the middle of its box at 0, y up
+                        let c = o.middle();
+                        let rings = s.taken(|p| {
+                            let q = self.turned(p);
+                            [q[0] - c[0], c[1] - q[1]]
+                        });
+                        asked = Asked::Take(Taken { rings, size: o.size(), plugin });
                     }
                 }
                 if step_button(ui, true, t!("Zurück"), Way::Back, false).tip(&Tip::new(t!("Zurück"), t!("Zurück zum Live-Bild, um neu zu erfassen"))).clicked() {
                     // WHY the turn too: the live picture has no slider to turn it back
-                    (self.still, self.removed, self.dropped, self.turn) = (None, Vec::new(), Vec::new(), 0.0);
+                    (self.still, self.shape, self.trying, self.gesture, self.dragging, self.selected, self.turn) = (None, None, None, None, None, None, 0.0);
+                    self.history.clear();
                     self.step = Step::Preview;
                 }
             }
@@ -403,21 +555,13 @@ impl ScanWindow {
             // WHY under the picture, in the accent: it says what a click on the picture does, so
             // it belongs where the eye is when clicking, and only on the still, where clicks work
             let footer = (self.step == Step::Post).then(|| {
-                let text = t!("Linksklick auf eine gerade Kante dreht das Bild, bis sie waagerecht oder senkrecht liegt. Rechtsklick in ein Loch oder auf seinen Rand nimmt es heraus, ein zweiter holt es zurück. Rechtsklick auf einen Punkt entfernt ihn.");
+                let text = t!("Linksklick auf eine gerade Kante dreht das Bild, bis sie waagerecht oder senkrecht liegt. Rechtsklick in ein Loch oder auf seinen Rand nimmt es heraus, ein zweiter holt es zurück. Ein Punkt lässt sich ziehen, ein Klick zeigt seine Griffe, ein Doppelklick macht ihn zum Eck- oder Bezier-Punkt; Rechtsklick entfernt ihn.");
                 ui.painter().layout(text, egui::FontId::proportional(13.0), crate::theme::ACCENT, width - 16.0)
             });
             let below = footer.as_ref().map_or(0.0, |g| g.size().y + 12.0);
             let room = Vec2::new(width, (ui.available_height() - below).max(200.0));
             let (rect, resp) = ui.allocate_exact_size(room, Sense::click_and_drag());
-            let fitted = self.fitted(rect, &state);
-            if let Some(fitted) = fitted {
-                self.navigate(ui, &resp, fitted);
-            }
-            self.picture_ui(ui, rect, &resp, &state, outline);
-            if fitted.is_some() {
-                self.whole_view_button(ui, rect);
-                navigation_hint(ui, rect);
-            }
+            self.picture_area(ui, rect, &resp, &state, outline);
             if let Some(galley) = footer {
                 let at = Pos2::new(rect.center().x - galley.size().x / 2.0, rect.bottom() + 8.0);
                 ui.painter().galley(at, galley, crate::theme::ACCENT);
@@ -428,6 +572,22 @@ impl ScanWindow {
                 self.settings_ui(ui, outline, can_save_plugins, has_plugin);
             });
         });
+    }
+
+    /// The picture in `rect`, with what lies over it, zoomed and moved as asked.
+    fn picture_area(&mut self, ui: &mut egui::Ui, rect: Rect, resp: &egui::Response, state: &FeedState, outline: Option<&Outline>) {
+        self.picture_ui(ui, rect, resp, state, outline);
+        // WHY after the picture: whether a drag moves a point or the view is known there
+        if let Some(fitted) = self.fitted(rect, state) {
+            let before = self.view;
+            self.navigate(ui, resp, fitted);
+            if self.view != before {
+                // the picture was drawn as it was before: once more as it is now
+                ui.ctx().request_repaint();
+            }
+            self.whole_view_button(ui, rect);
+            navigation_hint(ui, rect, self.step == Step::Post);
+        }
     }
 
     /// Where the picture lies in `room` when it is shown whole: the sheet's, or without a sheet the
@@ -464,7 +624,7 @@ impl ScanWindow {
                 self.view = self.view.zoomed(zoom * moved.zoom, at, fitted);
             }
         }
-        if resp.dragged() {
+        if resp.dragged() && self.dragging.is_none() {
             self.view = self.view.moved(resp.drag_delta(), fitted);
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         }
@@ -499,28 +659,79 @@ impl ScanWindow {
             let (shown, k) = self.view.apply(fitted, k);
             preview::paint_turned(&painter, tex, shown, k, sheet::middle(), lo, self.turn);
             let to_screen = |p: Mm| Pos2::new(shown.left() + (p[0] - lo[0]) as f32 * k, shown.top() + (p[1] - lo[1]) as f32 * k);
-            if let Some(o) = outline {
-                preview::paint_outline(&painter, o, &to_screen, self.all().map(|t| (t, self.removed_turned())));
-                if let Some(simple) = self.simple() {
-                    preview::paint_joints(&painter, &simple.joints, &to_screen);
+            if let (Some(o), Some(shown)) = (outline, &self.shown) {
+                let out: Vec<&[Mm]> = shown.all.holes.iter().zip(&shown.out).filter(|(_, out)| **out).map(|(h, _)| h.as_slice()).collect();
+                preview::paint_outline(&painter, o, &to_screen, &out);
+                preview::paint_joints(&painter, &shown.joints, &to_screen);
+                preview::paint_circles(&painter, &shown.circles, &to_screen);
+                if let Some((node, handles)) = &shown.chosen {
+                    preview::paint_chosen(&painter, *node, &handles.iter().map(|(_, h)| *h).collect::<Vec<_>>(), &to_screen);
                 }
             }
             if self.still.is_some() {
                 let to_sheet = |at: Pos2| [lo[0] + ((at.x - shown.left()) / k) as f64, lo[1] + ((at.y - shown.top()) / k) as f64];
-                let hover = resp.hover_pos();
-                let aim = hover.and_then(|at| self.aim_at(to_sheet(at), (EDGE_REACH / k) as f64, outline));
+                let reach = (EDGE_REACH / k) as f64;
+                // a drag begun on a handle of the point chosen moves the handle, on a point the
+                // point (and chooses it), any other the view
+                if resp.drag_started_by(egui::PointerButton::Primary) {
+                    let origin = ui.input(|i| i.pointer.press_origin());
+                    let aim = origin.and_then(|at| self.aim_at(to_sheet(at), reach, outline));
+                    let handle = aim.as_ref().and_then(|a| a.handle).and_then(|h| self.handle_shown_at(h)).map(|(at, which)| Dragging::Handle(at, which));
+                    let node = aim.as_ref().and_then(|a| a.joint).and_then(|j| self.node_shown_at(j)).map(Dragging::Node);
+                    if let Some(grabbed) = handle.or(node) {
+                        self.begin(self.state());
+                        if let Dragging::Node(at) = grabbed {
+                            self.selected = Some(at);
+                        }
+                        self.dragging = Some(grabbed);
+                    }
+                }
+                if let Some(grabbed) = self.dragging {
+                    if let Some(at) = resp.interact_pointer_pos() {
+                        let p = self.unturned(to_sheet(at));
+                        match (&mut self.shape, grabbed) {
+                            (Some(s), Dragging::Node(v)) => s.set(v, p),
+                            (Some(s), Dragging::Handle(v, which)) => s.set_handle(v, which, p),
+                            _ => {}
+                        }
+                    }
+                    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+                    if !resp.dragged() {
+                        self.dragging = None;
+                        self.settle();
+                    }
+                }
+                let hover = resp.hover_pos().filter(|_| self.dragging.is_none());
+                let aim = hover.and_then(|at| self.aim_at(to_sheet(at), reach, outline));
                 if let (Some(aim), Some(at)) = (&aim, hover) {
                     preview::paint_aim(&painter, aim, &to_screen, at);
                     ctx.set_cursor_icon(aim.cursor());
                 }
-                if let Some(aim) = aim {
-                    if let (true, Some((edge, _))) = (resp.clicked(), &aim.edge) {
-                        self.turn = wrapped(self.turn + Aim::correction(edge));
+                // WHY not while a slider is held: what is shown is then only tried
+                let free = self.trying.is_none();
+                if free && resp.double_clicked() {
+                    if let Some(j) = aim.as_ref().and_then(|a| a.joint) {
+                        self.toggle_point(j);
                     }
+                } else if free && resp.clicked() {
+                    // a click on a point chooses it, anywhere else lets it go; on a straight edge
+                    // it also sets the edge straight
+                    match aim.as_ref().map(|a| (a.handle, a.joint, &a.edge)) {
+                        Some((Some(_), _, _)) => {}
+                        Some((None, Some(j), _)) => self.selected = self.node_shown_at(j),
+                        Some((None, None, Some((edge, _)))) => {
+                            let by = Aim::correction(edge);
+                            self.selected = None;
+                            self.change(|w| w.turn = wrapped(w.turn + by));
+                        }
+                        _ => self.selected = None,
+                    }
+                }
+                if let Some(aim) = aim.filter(|_| free) {
                     if resp.secondary_clicked() {
                         // WHY the point first: it is the smaller, more exact aim of the two
                         match (aim.joint, &aim.hole) {
-                            (Some(j), _) => self.dropped.push(outline::turn(j, sheet::middle(), -self.turn)),
+                            (Some(j), _) => self.take_out(j),
                             (None, Some((ring, _))) => self.toggle_hole(ring),
                             _ => {}
                         }
@@ -549,7 +760,7 @@ impl ScanWindow {
             crate::props::label(ui, &label).tip(&Tip::new(label.clone(), help.clone()));
             // WHY 90: the value box beside the slider, with a unit, takes about that
             ui.spacing_mut().slider_width = full - 90.0;
-            ui.add(add).tip(&Tip::new(label, help));
+            ui.add(add).tip(&Tip::new(label, help))
         };
         if self.step == Step::Post {
             self.post_settings_ui(ui, outline, can_save_plugins, has_plugin, &slider);
@@ -565,7 +776,7 @@ impl ScanWindow {
     }
 
     /// Step 2's column: the sheet found, the camera, the threshold, what is found.
-    fn preview_settings_ui(&mut self, ui: &mut egui::Ui, outline: Option<&Outline>, slider: &dyn Fn(&mut egui::Ui, String, String, egui::Slider)) {
+    fn preview_settings_ui(&mut self, ui: &mut egui::Ui, outline: Option<&Outline>, slider: &dyn Fn(&mut egui::Ui, String, String, egui::Slider) -> egui::Response) {
         if let Some((_, tags, mm)) = &self.flat {
             ui.label(egui::RichText::new(t!("Blatt erkannt: %{n} von %{all} Markern, ≈ %{len} pro Pixel", n = tags, all = sheet::tags().len(), len = shape_edit::units::len(*mm))).small().color(muted()));
         }
@@ -584,7 +795,7 @@ impl ScanWindow {
                 (self.flat, self.still, self.gathering, self.sent) = (None, None, None, 0);
             }
         }
-        slider(ui, t!("Schwelle"), t!("Dunkler als dieser Wert ist Gegenstand, heller ist Papier. Höher nehmen, wenn helle Stellen des Gegenstands fehlen; niedriger, wenn Schatten mitgenommen werden."), egui::Slider::new(&mut self.settings.threshold, 0..=255));
+        drop(slider(ui, t!("Schwelle"), t!("Dunkler als dieser Wert ist Gegenstand, heller ist Papier. Höher nehmen, wenn helle Stellen des Gegenstands fehlen; niedriger, wenn Schatten mitgenommen werden."), egui::Slider::new(&mut self.settings.threshold, 0..=255)));
         self.nothing_found_ui(ui, outline);
     }
 
@@ -598,11 +809,25 @@ impl ScanWindow {
     }
 
     /// Step 3's column: the sliders that make the shape on the still, what it is, the plugin.
-    fn post_settings_ui(&mut self, ui: &mut egui::Ui, outline: Option<&Outline>, can_save_plugins: bool, has_plugin: &dyn Fn(&str) -> bool, slider: &dyn Fn(&mut egui::Ui, String, String, egui::Slider)) {
-        slider(ui, t!("Minimale Fläche"), t!("Flächen und Löcher, die kleiner sind, werden übergangen: Krümel, Staub, Reste eines Schattens."), crate::widgets::unit_field::length_slider(&mut self.settings.min_area, 0.0..=500.0, 0, true).logarithmic(true));
-        slider(ui, t!("Glättung"), t!("Wie stark der Rand geglättet wird: Zacken, die kürzer sind, verschwinden. Mehr Glättung, weniger Knoten."), crate::widgets::unit_field::length_slider(&mut self.settings.smoothing, 0.0..=5.0, 1, false));
-        slider(ui, t!("Drehung"), t!("Dreht das Bild, falls der Gegenstand nicht ganz gerade lag. Der Umriss wird aus dem gedrehten Bild genommen."), egui::Slider::new(&mut self.turn, -180.0..=180.0).suffix(" °").max_decimals(1));
-        slider(ui, t!("Vereinfachen"), t!("Macht den Umriss aus geraden Linien und Kreisbögen: Was fast gerade ist, wird gerade, was fast rund ist, ein Bogen. Der Wert ist, wie weit sie höchstens vom gescannten Umriss abweichen dürfen: größer, weniger und gröbere Stücke; kleiner, mehr Stücke, näher am Scan. Die Punkte zeigen, wo die Stücke aneinanderstoßen."), crate::widgets::unit_field::length_slider(&mut self.simplify.tolerance, 0.05..=2.0, 2, false).logarithmic(true));
+    fn post_settings_ui(&mut self, ui: &mut egui::Ui, outline: Option<&Outline>, can_save_plugins: bool, has_plugin: &dyn Fn(&str) -> bool, slider: &dyn Fn(&mut egui::Ui, String, String, egui::Slider) -> egui::Response) {
+        let before = self.state();
+        let area = slider(ui, t!("Minimale Fläche"), t!("Löcher, die kleiner sind, fallen heraus: Krümel, Staub, Reste eines Schattens. Es wirkt auf den Umriss, wie er jetzt ist; ein kleinerer Wert holt nichts zurück, das tut nur Rückgängig."), crate::widgets::unit_field::length_slider(&mut self.settings.min_area, 0.0..=500.0, 0, true).logarithmic(true));
+        let smoothing = slider(ui, t!("Glättung"), t!("Glättet den Umriss, wie er jetzt ist, mit allen Änderungen: Zacken, die kürzer sind, verschwinden, Ecken werden rund. Was geglättet ist, bleibt es; ein kleinerer Wert macht es nicht wieder eckig, das tut nur Rückgängig."), crate::widgets::unit_field::length_slider(&mut self.settings.smoothing, 0.0..=5.0, 1, false));
+        let turn = slider(ui, t!("Drehung"), t!("Dreht das Bild mit dem Umriss, falls der Gegenstand nicht ganz gerade lag. Es dreht nur: Jeder Punkt bleibt, wo er auf dem Gegenstand ist."), egui::Slider::new(&mut self.turn, -180.0..=180.0).suffix(" °").max_decimals(1));
+        let simple = slider(ui, t!("Vereinfachen"), t!("Macht den Umriss, wie er jetzt ist, mit allen Änderungen zu einem Bezier-Pfad aus geraden Linien und Bögen: Was fast gerade ist, wird gerade, was fast rund ist, ein Bogen, und ein ganz runder Rand ein Kreis (mit ⌀ markiert). Der Wert ist, wie weit er höchstens abweichen darf: größer, weniger Punkte. Ein kleinerer Wert holt keine Punkte zurück, das tut nur Rückgängig."), crate::widgets::unit_field::length_slider(&mut self.simplify.tolerance, 0.05..=2.0, 2, false).logarithmic(true));
+        if self.shape.is_some() {
+            let what = [(area, Reshape::Area), (smoothing, Reshape::Smoothing), (simple, Reshape::Simplify)].into_iter().find(|(r, _)| r.changed()).map(|(_, what)| what);
+            if what.is_some() || turn.changed() {
+                self.begin(before);
+            }
+            if let Some(what) = what {
+                self.try_reshape(what);
+                ui.ctx().request_repaint();
+            }
+        }
+        if !ui.input(|i| i.pointer.any_down()) {
+            self.settle();
+        }
         self.nothing_found_ui(ui, outline);
         ui.add_space(8.0);
         let tip = Tip::new(t!("Als Plugin speichern"), t!("Der Umriss wird ein Plugin: Es steht danach in der Plugin-Liste für jede Zeichnung bereit und hat immer die Größe des Gegenstands."));
@@ -781,39 +1006,34 @@ fn placement(ctx: &egui::Context) -> (Option<Pos2>, Vec2) {
     (at, size)
 }
 
-/// The pixel-by-pixel mean of pictures of one size.
-/// What simplifying made of an outline, beside the outline: where its pieces meet (sheet mm).
-struct Simple {
+/// What is shown of the outline, turned with the picture (sheet mm).
+struct Shown {
+    /// The outline with all its holes, the ones taken out too.
+    all: Outline,
+    /// Of each hole, whether it is taken out.
+    out: Vec<bool>,
+    /// The points of its paths, on the still: of the outer ring and the holes not taken out.
     joints: Vec<Mm>,
+    /// Its edges that are circles (but holes taken out): their centres and radii.
+    circles: Vec<(Mm, f64)>,
+    /// The point chosen, and its handles (those not on it).
+    chosen: Option<(Mm, Vec<(Handle, Mm)>)>,
 }
 
-/// How finely the arcs are given as points again (mm a chord may be off its arc): far below what
-/// a cutter makes of it.
-const ARC_CHORD_ERROR: f64 = 0.01;
-
-/// `o` with each ring made of lines and arcs ([`cnc_tracecraft::simplify`]), as points again; a
-/// ring too small for it stays as it was, and so does a hole taken out (one with a point of
-/// `removed` in it).
-// WHY a hole taken out is left as traced: it is no part of the shape, so its pieces would only
-// count where they don't belong (the numbers, the deviation, the dots); it is still drawn, grey,
-// to be clicked back in
-fn simplified(o: Outline, settings: &cnc_tracecraft::Settings, removed: &[Mm], dropped: &[Mm]) -> (Outline, Simple) {
-    let mut simple = Simple { joints: Vec::new() };
-    let mut ring = |r: Vec<Mm>| match cnc_tracecraft::simplify_dropping(&r, settings, dropped, DROP_REACH) {
-        Some(c) => {
-            simple.joints.extend(c.vertices.iter().map(|v| v.p));
-            c.points(ARC_CHORD_ERROR)
-        }
-        None => r,
-    };
-    let outer = ring(o.outer);
-    let holes = o.holes.into_iter().map(|h| if removed.iter().any(|p| outline::point_in_ring(*p, &h)) { h } else { ring(h) }).collect();
-    (Outline { outer, holes }, simple)
+/// What is being dragged on the still.
+#[derive(Clone, Copy)]
+enum Dragging {
+    Node(At),
+    Handle(At, Handle),
 }
 
-/// How near a joint taken out its point must still be to take it out again after the outline is
-/// simplified anew (mm): joints move a little when the picture or a slider changes.
-const DROP_REACH: f64 = 1.5;
+/// What a slider on the still does to the outline.
+#[derive(Clone, Copy)]
+enum Reshape {
+    Area,
+    Smoothing,
+    Simplify,
+}
 
 /// How near the outline the pointer is to take its edge (screen points).
 const EDGE_REACH: f32 = 8.0;
@@ -823,24 +1043,12 @@ const EDGE_TOLERANCE: f64 = 0.4;
 /// The shortest edge (mm): shorter, the line through it says too little of how the object lies.
 const EDGE_LEAST: f64 = 5.0;
 
-/// A point surely inside `ring`: its middle when that is in it, else the middle between one of
-/// its points and the one across (a ring bent round its middle, like a C, has that outside).
-fn inside(ring: &[Mm]) -> Option<Mm> {
-    let n = ring.len();
-    let m = [ring.iter().map(|p| p[0]).sum::<f64>() / n as f64, ring.iter().map(|p| p[1]).sum::<f64>() / n as f64];
-    std::iter::once(m)
-        .chain((0..n).map(|i| {
-            let (a, b) = (ring[i], ring[(i + n / 2) % n]);
-            [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]
-        }))
-        .find(|p| outline::point_in_ring(*p, ring))
-}
-
 /// `degrees` as the turn slider has it, -180 to 180.
 fn wrapped(degrees: f64) -> f64 {
     (degrees + 180.0).rem_euclid(360.0) - 180.0
 }
 
+/// The pixel-by-pixel mean of pictures of one size.
 fn mean(pictures: &[Arc<Gray>]) -> Gray {
     let first = &pictures[0];
     let pixels = (0..first.pixels.len()).map(|i| (pictures.iter().map(|g| g.pixels.get(i).copied().unwrap_or(255) as u32).sum::<u32>() / pictures.len() as u32) as u8).collect();
@@ -848,10 +1056,16 @@ fn mean(pictures: &[Arc<Gray>]) -> Gray {
 }
 
 /// How the picture is zoomed and moved, at its bottom right: that a scroll zooms here, and not
-/// moves as in the drawing, is not to be guessed.
-fn navigation_hint(ui: &egui::Ui, picture: Rect) {
+/// moves as in the drawing, is not to be guessed. With `undo`, the keys that undo too.
+fn navigation_hint(ui: &egui::Ui, picture: Rect, undo: bool) {
     let painter = ui.painter().with_clip_rect(picture);
-    let galley = painter.layout_no_wrap(t!("Scrollen: zoomen · Ziehen: verschieben"), egui::FontId::proportional(12.0), Color32::WHITE);
+    let mut text = t!("Scrollen: zoomen · Ziehen: verschieben");
+    if undo {
+        // WHY here: the window has no menu that would say it
+        let keys = if cfg!(target_os = "macos") { "⌘Z".to_string() } else { format!("{}Z", t!("Strg+")) };
+        text = format!("{text} · {}", t!("%{keys}: rückgängig", keys = keys));
+    }
+    let galley = painter.layout_no_wrap(text, egui::FontId::proportional(12.0), Color32::WHITE);
     let at = egui::Align2::RIGHT_BOTTOM.anchor_size(picture.right_bottom() - Vec2::splat(10.0), galley.size());
     painter.rect_filled(at.expand(4.0), 3.0, Color32::from_black_alpha(170));
     painter.galley(at.min, galley, Color32::WHITE);
@@ -861,34 +1075,28 @@ fn navigation_hint(ui: &egui::Ui, picture: Rect) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_hole_toggled_from_its_edge_is_marked_inside_even_when_its_middle_is_not() {
-        // a C: a 30 mm square less its middle and right part, the middle of it outside
-        let c: Vec<Mm> = vec![[0.0, 0.0], [30.0, 0.0], [30.0, 10.0], [10.0, 10.0], [10.0, 20.0], [30.0, 20.0], [30.0, 30.0], [0.0, 30.0]];
-        let p = inside(&c).expect("a point inside");
-        assert!(outline::point_in_ring(p, &c), "{p:?}");
-        let mut window = ScanWindow::new(&egui::Context::default(), Default::default());
-        window.toggle_hole(&c);
-        assert_eq!(window.removed.len(), 1);
-        assert!(outline::point_in_ring(window.removed[0], &c));
-        window.toggle_hole(&c);
-        assert!(window.removed.is_empty(), "a second time, back in");
+    /// Where the pieces of the outline shown meet.
+    fn joints(window: &ScanWindow) -> Vec<Mm> {
+        window.shown.as_ref().map(|s| s.joints.clone()).unwrap_or_default()
+    }
+
+    /// The point of `points` furthest to the top left.
+    fn top_left(points: &[Mm]) -> Mm {
+        points.iter().copied().min_by(|a, b| (a[0] + a[1]).total_cmp(&(b[0] + b[1]))).unwrap()
+    }
+
+    fn near(a: Mm, b: Mm, within: f64) -> bool {
+        (a[0] - b[0]).hypot(a[1] - b[1]) < within
     }
 
     #[test]
     fn the_outline_is_found_live_and_simplified_on_the_still() {
         // the whole page drawn straight, white, with a dark 60 × 120 mm block in the middle
-        let (w, h) = ((sheet::WIDTH * PER_MM).round() as usize, (sheet::HEIGHT * PER_MM).round() as usize);
-        let mut page = Gray { width: w, height: h, pixels: vec![240; w * h] };
-        for y in (88.5 * PER_MM) as usize..(208.5 * PER_MM) as usize {
-            for x in (75.0 * PER_MM) as usize..(135.0 * PER_MM) as usize {
-                page.pixels[y * w + x] = 40;
-            }
-        }
+        let mut page = block_page();
         // and a square hole of 20 mm in it
         for y in (130.0 * PER_MM) as usize..(150.0 * PER_MM) as usize {
             for x in (95.0 * PER_MM) as usize..(115.0 * PER_MM) as usize {
-                page.pixels[y * w + x] = 240;
+                page.pixels[y * page.width + x] = 240;
             }
         }
         let mut window = ScanWindow::new(&egui::Context::default(), Default::default());
@@ -896,23 +1104,90 @@ mod tests {
         window.step = Step::Preview;
         let [ow, oh] = window.outline().expect("found live").size();
         assert!((ow - 60.0).abs() < 1.0 && (oh - 120.0).abs() < 1.0, "{ow} × {oh}");
-        assert!(window.simple().is_none(), "live, the outline as traced");
+        assert!(joints(&window).is_empty(), "live, the outline as traced");
         window.step = Step::Post;
         assert_eq!(window.outline().expect("found, simplified").holes.len(), 1);
-        assert_eq!(window.simple().map(|s| s.joints.len()), Some(8), "the block's corners and its hole's");
-        // the hole taken out: left as traced, no corners of it
-        window.removed.push([105.0, 140.0]);
+        assert_eq!(joints(&window).len(), 8, "the block's corners and its hole's");
+        // the hole taken out: no corners of it, and still shown, to be taken back in
+        let hole = window.shown.as_ref().unwrap().all.holes[0].clone();
+        window.toggle_hole(&hole);
         assert_eq!(window.outline().expect("found").holes.len(), 0);
-        assert_eq!(window.simple().map(|s| s.joints.len()), Some(4));
-        assert_eq!(window.all().map(|o| o.holes[0].clone()), window.traced.as_ref().map(|o| o.holes[0].clone()));
-        // a corner of the block taken out with a right click: three left, kept on a slider's change
-        let corner = window.simple().unwrap().joints.iter().copied().min_by(|a, b| (a[0] + a[1]).total_cmp(&(b[0] + b[1]))).unwrap();
-        window.dropped.push(corner);
+        assert_eq!(joints(&window).len(), 4);
+        assert_eq!(window.shown.as_ref().unwrap().all.holes.len(), 1);
+        // a corner of the block taken out with a right click: three left, and a finer
+        // simplifying does not bring it back
+        window.take_out(top_left(&joints(&window)));
         window.outline();
-        assert_eq!(window.simple().map(|s| s.joints.len()), Some(3));
-        window.simplify.tolerance = 0.4;
+        assert_eq!(joints(&window).len(), 3);
+        window.simplify.tolerance = 0.1;
+        window.try_reshape(Reshape::Simplify);
+        window.settle();
         window.outline();
-        assert_eq!(window.simple().map(|s| s.joints.len()), Some(3));
+        assert_eq!(joints(&window).len(), 3);
+    }
+
+    #[test]
+    fn the_sliders_work_on_the_outline_as_changed_never_on_the_picture() {
+        let mut window = ScanWindow::new(&egui::Context::default(), Default::default());
+        window.still = Some(Shot { number: 1, gray: Arc::new(block_page()) });
+        window.step = Step::Post;
+        window.outline();
+        let corners = joints(&window);
+        assert_eq!(corners.len(), 4);
+        // one corner dragged out, the one across taken out
+        let a = top_left(&corners);
+        let to = [a[0] - 6.0, a[1] - 4.0];
+        let at = window.shape.as_ref().unwrap().node_at(a).unwrap();
+        window.shape.as_mut().unwrap().set(at, to);
+        window.take_out(corners.iter().copied().max_by(|p, q| (p[0] + p[1]).total_cmp(&(q[0] + q[1]))).unwrap());
+        // the picture gone: nothing of it may be used once the outline is there
+        window.still = Some(Shot { number: 2, gray: Arc::new(Gray { width: 1, height: 1, pixels: vec![240] }) });
+        window.settings.smoothing = 1.0;
+        window.try_reshape(Reshape::Smoothing);
+        window.settle();
+        window.simplify.tolerance = 0.5;
+        window.try_reshape(Reshape::Simplify);
+        window.settle();
+        window.settings.min_area = 100.0;
+        window.try_reshape(Reshape::Area);
+        window.settle();
+        window.outline().expect("the outline as changed");
+        let now = joints(&window);
+        assert_eq!(now.len(), 3, "the corner taken out stays out: {now:?}");
+        assert!(now.iter().any(|j| near(*j, to, 0.2)), "the corner dragged stays where it was put: {to:?} in {now:?}");
+    }
+
+    #[test]
+    fn command_z_undoes_the_changes_in_the_window_one_by_one() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, false);
+        let mut window = ScanWindow::new(&ctx, Default::default());
+        window.still = Some(Shot { number: 1, gray: Arc::new(block_page()) });
+        window.step = Step::Post;
+        window.outline();
+        let mut states = vec![window.state().unwrap()];
+        window.take_out(top_left(&joints(&window)));
+        states.push(window.state().unwrap());
+        window.change(|w| w.turn = 12.0);
+        states.push(window.state().unwrap());
+        // a slider: what it was before it was taken is kept, once it is let go
+        let before = window.state();
+        window.settings.smoothing = 4.0;
+        window.begin(before);
+        window.try_reshape(Reshape::Smoothing);
+        window.settle();
+        assert_ne!(window.state().as_ref(), states.last(), "smoothing changed it");
+        let mut z = |modifiers: egui::Modifiers| {
+            let key = egui::Event::Key { key: egui::Key::Z, physical_key: None, pressed: true, repeat: false, modifiers };
+            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 800.0))), events: vec![key], ..Default::default() };
+            let _ = ctx.run(input, |ctx| drop(window.show(ctx, false, &|_| false)));
+            window.state().unwrap()
+        };
+        assert_eq!(z(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT), z(egui::Modifiers::NONE), "⇧⌘Z and Z alone undo nothing");
+        assert_eq!(z(egui::Modifiers::COMMAND), states[2], "the smoothing undone");
+        assert_eq!(z(egui::Modifiers::COMMAND), states[1], "the turn");
+        assert_eq!(z(egui::Modifiers::CTRL), states[0], "the point, with Ctrl too");
+        assert_eq!(z(egui::Modifiers::COMMAND), states[0], "nothing left to undo");
     }
 
     #[test]
@@ -962,6 +1237,187 @@ mod tests {
         asked(vec![]);
         drop(asked);
         assert!(window.view.zoom > 1.4, "a pinch zooms: {:?}", window.view);
+    }
+
+    #[test]
+    fn a_point_dragged_stays_where_it_is_let_go_and_the_view_does_not_move() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, false);
+        let mut window = ScanWindow::new(&ctx, Default::default());
+        let page = block_page();
+        window.still = Some(Shot { number: 1, gray: Arc::new(page) });
+        window.step = Step::Post;
+        let rect = Rect::from_min_size(Pos2::new(10.0, 10.0), Vec2::new(600.0, 760.0));
+        let frame = |window: &mut ScanWindow, events: Vec<egui::Event>| {
+            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 800.0))), events, ..Default::default() };
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let outline = window.outline();
+                    let resp = ui.allocate_rect(rect, Sense::click_and_drag());
+                    window.picture_area(ui, rect, &resp, &FeedState::Starting, outline.as_ref());
+                });
+            });
+        };
+        frame(&mut window, vec![]);
+        // the block's top left corner, on the screen
+        let (lo, hi) = sheet::page();
+        let (shown, k) = preview::fit(rect, [(hi[0] - lo[0]) as f32, (hi[1] - lo[1]) as f32]);
+        let corner = top_left(&joints(&window));
+        let at = Pos2::new(shown.left() + (corner[0] - lo[0]) as f32 * k, shown.top() + (corner[1] - lo[1]) as f32 * k);
+        let press = |down: bool, at: Pos2| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: down, modifiers: Default::default() };
+        frame(&mut window, vec![egui::Event::PointerMoved(at)]);
+        frame(&mut window, vec![press(true, at)]);
+        for dx in [5.0, 15.0, 30.0] {
+            frame(&mut window, vec![egui::Event::PointerMoved(at + Vec2::new(dx, 0.0))]);
+        }
+        frame(&mut window, vec![press(false, at + Vec2::new(30.0, 0.0))]);
+        frame(&mut window, vec![]);
+        assert!(window.view.whole(), "the view stays: {:?}", window.view);
+        let to = [corner[0] + 30.0 / k as f64, corner[1]];
+        let now = joints(&window);
+        assert!(now.iter().any(|j| near(*j, to, 0.01)), "the point is where it was let go: {to:?} in {now:?}");
+        assert!(!now.iter().any(|j| near(*j, corner, 0.01)), "and no more where it was");
+        assert_eq!(now.len(), 4, "the others stay");
+        assert_eq!(window.history.len(), 1, "the drag, to be undone");
+        // a right click on it takes it out, as any other
+        let there = at + Vec2::new(30.0, 0.0);
+        let right = |down: bool| egui::Event::PointerButton { pos: there, button: egui::PointerButton::Secondary, pressed: down, modifiers: Default::default() };
+        frame(&mut window, vec![egui::Event::PointerMoved(there)]);
+        frame(&mut window, vec![right(true)]);
+        frame(&mut window, vec![right(false)]);
+        frame(&mut window, vec![]);
+        assert_eq!(joints(&window).len(), 3, "taken out");
+    }
+
+    #[test]
+    fn a_click_shows_a_points_handles_a_double_click_makes_it_a_bezier_point_and_a_round_hole_is_a_circle() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, false);
+        let mut window = ScanWindow::new(&ctx, Default::default());
+        // the block with a round hole of 10 mm radius in it
+        let mut page = block_page();
+        for y in (100.0 * PER_MM) as usize..(140.0 * PER_MM) as usize {
+            for x in (85.0 * PER_MM) as usize..(125.0 * PER_MM) as usize {
+                if ((x as f64 + 0.5) / PER_MM - 105.0).hypot((y as f64 + 0.5) / PER_MM - 120.0) < 10.0 {
+                    page.pixels[y * page.width + x] = 240;
+                }
+            }
+        }
+        window.still = Some(Shot { number: 1, gray: Arc::new(page) });
+        window.step = Step::Post;
+        let rect = Rect::from_min_size(Pos2::new(10.0, 10.0), Vec2::new(600.0, 760.0));
+        let frame = |window: &mut ScanWindow, events: Vec<egui::Event>| {
+            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 800.0))), events, ..Default::default() };
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let outline = window.outline();
+                    let resp = ui.allocate_rect(rect, Sense::click_and_drag());
+                    window.picture_area(ui, rect, &resp, &FeedState::Starting, outline.as_ref());
+                });
+            });
+        };
+        frame(&mut window, vec![]);
+        // the hole shown as a circle, so the person sees it before it is taken into the drawing
+        let circles = window.shown.as_ref().unwrap().circles.clone();
+        assert!(circles.len() == 1 && near(circles[0].0, [105.0, 120.0], 0.2) && (circles[0].1 - 10.0).abs() < 0.2, "{circles:?}");
+        assert_eq!(joints(&window).len(), 4, "a circle has no points to drag");
+        let (lo, hi) = sheet::page();
+        let (shown, k) = preview::fit(rect, [(hi[0] - lo[0]) as f32, (hi[1] - lo[1]) as f32]);
+        let screen = |p: Mm| Pos2::new(shown.left() + (p[0] - lo[0]) as f32 * k, shown.top() + (p[1] - lo[1]) as f32 * k);
+        let press = |down: bool, at: Pos2| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: down, modifiers: Default::default() };
+        // a click on a corner chooses it: no handles to show
+        let corner = top_left(&joints(&window));
+        let at = screen(corner);
+        frame(&mut window, vec![egui::Event::PointerMoved(at)]);
+        frame(&mut window, vec![press(true, at)]);
+        frame(&mut window, vec![press(false, at)]);
+        frame(&mut window, vec![]);
+        let chosen = window.shown.as_ref().unwrap().chosen.clone();
+        assert!(matches!(&chosen, Some((p, hs)) if near(*p, corner, 1e-9) && hs.is_empty()), "{chosen:?}");
+        // a double click makes it a Bezier point: two handles shown
+        frame(&mut window, vec![press(true, at)]);
+        frame(&mut window, vec![press(false, at)]);
+        frame(&mut window, vec![]);
+        let (_, handles) = window.shown.as_ref().unwrap().chosen.clone().expect("still chosen");
+        assert_eq!(handles.len(), 2, "a Bezier point now");
+        assert_eq!(window.history.len(), 1, "to be undone");
+        // its out handle dragged: the in handle turns with it, opposite, and the point stays
+        let (_, out) = *handles.iter().find(|(which, _)| matches!(which, Handle::Out)).unwrap();
+        let from = screen(out);
+        frame(&mut window, vec![egui::Event::PointerMoved(from)]);
+        frame(&mut window, vec![press(true, from)]);
+        for d in [5.0, 15.0, 25.0] {
+            frame(&mut window, vec![egui::Event::PointerMoved(from + Vec2::new(d, -d))]);
+        }
+        frame(&mut window, vec![press(false, from + Vec2::new(25.0, -25.0))]);
+        frame(&mut window, vec![]);
+        let node = window.shape.as_ref().unwrap().outer.nodes().iter().copied().find(|n| near(n.pos, corner, 1e-9)).expect("the point stays");
+        let to = [out[0] + 25.0 / k as f64, out[1] - 25.0 / k as f64];
+        assert!(near(node.cp_out, to, 0.01), "the handle where it was let go: {to:?} {node:?}");
+        let (a, b) = ([node.cp_out[0] - node.pos[0], node.cp_out[1] - node.pos[1]], [node.cp_in[0] - node.pos[0], node.cp_in[1] - node.pos[1]]);
+        assert!((a[0] * b[1] - a[1] * b[0]).abs() < 1e-6 && a[0] * b[0] + a[1] * b[1] < 0.0, "the other opposite: {node:?}");
+        assert_eq!(window.history.len(), 2);
+        // a double click again: a corner, its handles on it
+        frame(&mut window, vec![egui::Event::PointerMoved(at)]);
+        for _ in 0..30 {
+            frame(&mut window, vec![]);
+        }
+        frame(&mut window, vec![press(true, at)]);
+        frame(&mut window, vec![press(false, at)]);
+        frame(&mut window, vec![press(true, at)]);
+        frame(&mut window, vec![press(false, at)]);
+        frame(&mut window, vec![]);
+        assert!(window.shape.as_ref().unwrap().outer.nodes().iter().all(is_corner), "a corner again");
+        // the picture taken: the path as shown, and the circle
+        let rings = window.shape.as_ref().unwrap().taken(|p| p);
+        assert!(matches!(rings.as_slice(), [Ring::Path(n), Ring::Circle { .. }] if n.len() == 4), "{rings:?}");
+    }
+
+    #[test]
+    fn turning_only_turns_every_point_about_the_middle() {
+        let mut window = ScanWindow::new(&egui::Context::default(), Default::default());
+        // a block with a notch, so that it has more than four corners; one taken out, one moved
+        let mut page = block_page();
+        for y in (120.0 * PER_MM) as usize..(140.0 * PER_MM) as usize {
+            for x in (75.0 * PER_MM) as usize..(90.0 * PER_MM) as usize {
+                page.pixels[y * page.width + x] = 240;
+            }
+        }
+        window.still = Some(Shot { number: 1, gray: Arc::new(page) });
+        window.step = Step::Post;
+        window.outline();
+        let corners = joints(&window);
+        assert!(corners.len() >= 7, "{corners:?}");
+        window.take_out(top_left(&corners));
+        window.outline();
+        let other = joints(&window)[2];
+        let at = window.shape.as_ref().unwrap().node_at(other).unwrap();
+        window.shape.as_mut().unwrap().set(at, [other[0] + 3.0, other[1] - 2.0]);
+        let outline = window.outline().unwrap();
+        let before = joints(&window);
+        for degrees in [30.0, -12.5, 90.0] {
+            window.turn = degrees;
+            let turned = window.outline().unwrap();
+            let now = joints(&window);
+            assert_eq!(now.len(), before.len(), "at {degrees}°, no point falls out");
+            for (j, n) in before.iter().zip(&now) {
+                assert!(near(outline::turn(*j, sheet::middle(), degrees), *n, 1e-9), "at {degrees}°, {j:?} only turned: {n:?}");
+            }
+            assert_eq!(turned.outer.len(), outline.outer.len(), "the outline only turned");
+            assert!(outline.outer.iter().zip(&turned.outer).all(|(a, b)| near(outline::turn(*a, sheet::middle(), degrees), *b, 1e-9)));
+        }
+    }
+
+    /// The whole page drawn straight, white, with a dark 60 × 120 mm block in the middle.
+    fn block_page() -> Gray {
+        let (w, h) = ((sheet::WIDTH * PER_MM).round() as usize, (sheet::HEIGHT * PER_MM).round() as usize);
+        let mut page = Gray { width: w, height: h, pixels: vec![240; w * h] };
+        for y in (88.5 * PER_MM) as usize..(208.5 * PER_MM) as usize {
+            for x in (75.0 * PER_MM) as usize..(135.0 * PER_MM) as usize {
+                page.pixels[y * w + x] = 40;
+            }
+        }
+        page
     }
 
     #[test]

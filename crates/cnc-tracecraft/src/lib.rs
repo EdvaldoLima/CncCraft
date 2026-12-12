@@ -18,7 +18,8 @@ mod fit;
 
 use cnc_geom::{dist, dist_to_ring, signed_area};
 
-pub use fit::{Circle, Line};
+// WHY the circle fit public: the scan tells a ring that is a circle once it is changed by hand
+pub use fit::{circle as fit_circle, Circle, Line};
 
 /// A point, mm.
 pub type P = [f64; 2];

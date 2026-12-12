@@ -1,8 +1,9 @@
 //! The picture in the scan window: the sheet drawn straight and turned, with the outline traced
-//! on it over it, the holes taken out grey, and the outline's box with its width and height.
+//! on it over it, the holes taken out grey, the outline's box with its width and height, its
+//! points, its circles with their diameters, and the handles of the point chosen.
 
 use crate::theme::ACCENT;
-use cnc_vision::outline::{self, Edge, Outline};
+use cnc_vision::outline::{Edge, Outline};
 use cnc_vision::Mm;
 use egui::{Color32, Pos2, Rect, Stroke};
 
@@ -21,22 +22,19 @@ pub(super) fn paint_turned(painter: &egui::Painter, tex: egui::TextureId, shown:
     painter.add(mesh);
 }
 
-/// The outline `o` (sheet mm, as traced on the turned picture) over the picture; `all` is it with
-/// the holes taken out still in, and the points of those (turned with the picture), to show them grey.
-pub(super) fn paint_outline(painter: &egui::Painter, o: &Outline, to_screen: &dyn Fn(Mm) -> Pos2, all: Option<(&Outline, Vec<Mm>)>) {
+/// The outline `o` (sheet mm, turned with the picture) over the picture, and the holes taken out
+/// of it (`out`) grey.
+pub(super) fn paint_outline(painter: &egui::Painter, o: &Outline, to_screen: &dyn Fn(Mm) -> Pos2, out: &[&[Mm]]) {
     let line = Stroke::new(2.0_f32, ACCENT);
     let ring = |r: &[Mm]| r.iter().map(|p| to_screen(*p)).collect::<Vec<_>>();
     painter.add(egui::Shape::closed_line(ring(&o.outer), line));
     for h in &o.holes {
         painter.add(egui::Shape::closed_line(ring(h), line));
     }
-    if let Some((all, removed)) = all {
-        for h in all.holes.iter().filter(|h| removed.iter().any(|p| outline::point_in_ring(*p, h))) {
-            // WHY as thick as the outline, only grey: at a glance it is plainly not part of the
-            // shape any more, and as plainly still there to be clicked back in
-            let pts: Vec<Pos2> = h.iter().map(|p| to_screen(*p)).collect();
-            painter.add(egui::Shape::closed_line(pts, Stroke::new(2.0_f32, Color32::from_gray(150))));
-        }
+    for h in out {
+        // WHY as thick as the outline, only grey: at a glance it is plainly not part of the
+        // shape any more, and as plainly still there to be clicked back in
+        painter.add(egui::Shape::closed_line(ring(h), Stroke::new(2.0_f32, Color32::from_gray(150))));
     }
     // the box and its sizes
     let (lo, hi) = o.bounds();
@@ -54,12 +52,46 @@ pub(super) fn paint_outline(painter: &egui::Painter, o: &Outline, to_screen: &dy
     tag(Pos2::new(a.x.max(b.x) + 6.0, (a.y + b.y) / 2.0), egui::Align2::LEFT_CENTER, shape_edit::units::len(h as f64));
 }
 
-/// Where the pieces of a simplified outline meet: a small dot each.
+/// The points of the outline's paths: a small dot each.
 pub(super) fn paint_joints(painter: &egui::Painter, joints: &[Mm], to_screen: &dyn Fn(Mm) -> Pos2) {
     for p in joints {
         let at = to_screen(*p);
         painter.circle(at, 3.0, ACCENT, Stroke::new(1.0_f32, Color32::from_black_alpha(160)));
     }
+}
+
+/// The edges that are circles (sheet mm): a cross at the centre and the diameter beside it.
+// WHY marked: so that it is seen before the import that the edge goes into the drawing as a circle
+pub(super) fn paint_circles(painter: &egui::Painter, circles: &[(Mm, f64)], to_screen: &dyn Fn(Mm) -> Pos2) {
+    let line = Stroke::new(1.5_f32, ACCENT);
+    for (centre, radius) in circles {
+        let at = to_screen(*centre);
+        let d = 5.0;
+        painter.line_segment([at - egui::vec2(d, 0.0), at + egui::vec2(d, 0.0)], line);
+        painter.line_segment([at - egui::vec2(0.0, d), at + egui::vec2(0.0, d)], line);
+        let text = format!("⌀ {}", shape_edit::units::len(2.0 * radius));
+        let galley = painter.layout_no_wrap(text, egui::FontId::proportional(12.0), Color32::WHITE);
+        let r = egui::Align2::LEFT_TOP.anchor_size(at + egui::vec2(6.0, 4.0), galley.size());
+        painter.rect_filled(r.expand(2.0), 3.0, Color32::from_black_alpha(170));
+        painter.galley(r.min, galley, Color32::WHITE);
+    }
+}
+
+/// The point chosen `node` (sheet mm) ringed, and its `handles`, each a line from it to a square.
+pub(super) fn paint_chosen(painter: &egui::Painter, node: Mm, handles: &[Mm], to_screen: &dyn Fn(Mm) -> Pos2) {
+    let at = to_screen(node);
+    let dark = Stroke::new(3.0_f32, Color32::from_black_alpha(140));
+    let light = Stroke::new(1.5_f32, Color32::WHITE);
+    for h in handles {
+        let q = to_screen(*h);
+        painter.line_segment([at, q], dark);
+        painter.line_segment([at, q], light);
+        let square = Rect::from_center_size(q, egui::vec2(7.0, 7.0));
+        painter.rect_filled(square, 0.0, Color32::WHITE);
+        painter.rect_stroke(square, 0.0, Stroke::new(1.0_f32, Color32::from_black_alpha(200)));
+    }
+    painter.circle_stroke(at, 5.0, dark);
+    painter.circle_stroke(at, 5.0, light);
 }
 
 /// What the mouse buttons would do where the pointer is (on the still only).
@@ -70,8 +102,13 @@ pub(super) struct Aim {
     pub edge: Option<(Edge, bool)>,
     /// Right: take this hole out, or back in when it is out already (`true`).
     pub hole: Option<(Vec<Mm>, bool)>,
-    /// Right, before the hole: take out this point where two pieces of the simplified outline meet.
+    /// A point of a path: dragged, moved; clicked, chosen; double-clicked, a corner or a Bezier
+    /// point; right, before the hole: taken out.
     pub joint: Option<Mm>,
+    /// A handle of the point chosen: dragged, it bends the path there.
+    pub handle: Option<Mm>,
+    /// Whether the point is a Bezier point (else a corner).
+    pub bezier: bool,
 }
 
 impl Aim {
@@ -88,6 +125,7 @@ impl Aim {
     /// What the pointer turns into: the way the edge will lie, else a hand on a hole.
     pub(super) fn cursor(&self) -> egui::CursorIcon {
         match (&self.edge, &self.hole) {
+            _ if self.joint.is_some() || self.handle.is_some() => egui::CursorIcon::Grab,
             (Some((_, true)), _) => egui::CursorIcon::ResizeHorizontal,
             (Some((_, false)), _) => egui::CursorIcon::ResizeVertical,
             _ => egui::CursorIcon::PointingHand,
@@ -108,7 +146,11 @@ impl Aim {
             };
             lines.push(t!("Linksklick: %{what}", what = what));
         }
-        if self.joint.is_some() {
+        if self.handle.is_some() {
+            lines.push(t!("Ziehen: Griff verschieben"));
+        } else if self.joint.is_some() {
+            lines.push(t!("Ziehen: Punkt verschieben"));
+            lines.push(if self.bezier { t!("Doppelklick: Eckpunkt") } else { t!("Doppelklick: Bezier-Punkt") });
             lines.push(t!("Rechtsklick: %{what}", what = t!("Punkt entfernen")));
         } else if let Some((_, out)) = &self.hole {
             let what = if *out { t!("Loch wieder aufnehmen") } else { t!("Loch herausnehmen") };
@@ -123,7 +165,7 @@ impl Aim {
 pub(super) fn paint_aim(painter: &egui::Painter, aim: &Aim, to_screen: &dyn Fn(Mm) -> Pos2, at: Pos2) {
     let under = Stroke::new(7.0_f32, Color32::from_black_alpha(140));
     let over = Stroke::new(4.0_f32, Color32::WHITE);
-    if let (Some((ring, _)), None) = (&aim.hole, &aim.joint) {
+    if let (Some((ring, _)), None, None) = (&aim.hole, &aim.joint, &aim.handle) {
         // the hole lighter, so that an edge of it drawn over it still stands out
         let pts: Vec<Pos2> = ring.iter().map(|p| to_screen(*p)).collect();
         painter.add(egui::Shape::closed_line(pts.clone(), Stroke::new(6.0_f32, Color32::from_black_alpha(110))));
@@ -134,7 +176,7 @@ pub(super) fn paint_aim(painter: &egui::Painter, aim: &Aim, to_screen: &dyn Fn(M
         painter.line_segment([a, b], under);
         painter.line_segment([a, b], over);
     }
-    if let Some(p) = aim.joint {
+    if let Some(p) = aim.handle.or(aim.joint) {
         let at = to_screen(p);
         painter.circle_stroke(at, 7.0, Stroke::new(4.0_f32, Color32::from_black_alpha(140)));
         painter.circle_stroke(at, 7.0, Stroke::new(2.0_f32, Color32::WHITE));

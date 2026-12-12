@@ -18,8 +18,10 @@
 mod cameras;
 mod illustration;
 mod preview;
+mod shape;
 mod window;
 mod worker;
 
 pub use cameras::CameraChoices;
+pub use shape::Ring;
 pub use window::{Asked, ScanWindow, Taken};
