@@ -1,3 +1,10 @@
+# [2.27.0](https://github.com/freegroup/CncCraft/compare/v2.26.0...v2.27.0) (2026-12-13)
+
+
+### Features
+
+* autosave and crash recovery: while the drawing has unsaved changes a copy of it is put aside every minute in the program's data folder (written in the background, the project file stays untouched); saving, "Don't save", opening another file or a new job removes it; after a crash, a forced quit or a power cut the next start asks "Restore unsaved work?" with the file name and the time of the copy: Restore opens the drawing for its file again but unsaved (●) until saved, Discard deletes the copy, × asks again at the next start; a program still running holds a lock on its copy, so a second one never offers it ([b848d61](https://github.com/freegroup/CncCraft/commit/b848d617d9d45f296e9d369d505929c0ce9eaa8f)), closes [#94](https://github.com/freegroup/CncCraft/issues/94)
+
 # [2.26.0](https://github.com/freegroup/CncCraft/compare/v2.25.0...v2.26.0) (2026-12-12)
 
 
