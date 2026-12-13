@@ -140,6 +140,15 @@
 <li><strong>Don't save:</strong> continues without saving; the changes are lost.</li>
 <li><strong>Cancel</strong> (or <kbd>Esc</kbd>): nothing happens, you keep working.</li>
 </ul></div>
+<h2>Autosave and restoring after a crash</h2>
+<div class="neu-box"><p>While the drawing has unsaved changes, CncCraft puts a copy of it aside every minute – in its own data folder, not in your project file, which stays as it is until you save. Saving, <strong>Don't save</strong>, opening another file or beginning a new job removes the copy again.</p>
+<p>If CncCraft ended without being closed – a crash, the program ended by force, a power cut – the next start asks <strong>“Restore unsaved work?”</strong>, with the file name and the time of the copy:</p>
+<ul>
+<li><strong>Restore:</strong> opens the drawing as it was in the copy. It belongs to its file again but counts as unsaved (●) until you save it; only then is the file on disk overwritten.</li>
+<li><strong>Discard:</strong> deletes the copy; its changes are lost.</li>
+<li>Closing the window with <strong>×</strong> decides nothing: the question comes again at the next start.</li>
+</ul>
+<p>If CncCraft runs more than once at the same time, each keeps its own copy; the copy of one that is still running is never offered to another.</p></div>
 <p>The <a href="../../../../hilfe/Help/page/hilfslinien/index.html">construction lines</a> are saved with the project too, with their formulas, attached shapes and lock. The project is a text file in JSON format; older files with the earlier extension <code>.funke</code> can still be opened.</p>
 </article><div class="blaettern"><a href="../../../../hilfe/Help/page/tastenkuerzel/index.html"><small>Back</small>Keyboard shortcuts</a><a class="weiter" href="../../../../hilfe/Help/page/rueckgaengig-wiederholen/index.html"><small>Next</small>Undo and redo</a></div></main></div><footer class="fuss"><div class="innen">
 <div><strong>CncCraft</strong> · Design, generate toolpaths, mill.</div>

@@ -190,6 +190,7 @@ const STAGES: &[Stage] = &[
     prepared("Teleprompter: die Leertaste gibt frei, das zweite teleprompt hält auf „Weiter“", teleprompter_started, teleprompter_second_holds),
     prepared("Teleprompter: „Weiter“ zeigt den zweiten Text, das Skript läuft zu Ende und räumt auf", teleprompter_holding, teleprompter_released),
     feature("Skriptfenster schließen: Titel, Untertext, Avatar und die virtuelle Maus verschwinden aus dem Hauptfenster", closing_script_window_clears_overlays),
+    feature("Nach einem Absturz: die beiseitegelegte Zeichnung wird angeboten und ungespeichert wiederhergestellt", restore_after_a_crash),
     // last: a new job clears the document the stages before worked on
     feature("Neuer Job: alle Hilfslinien in den Linealen sind weg", new_job_clears_guides),
     feature("Zwei Formen links und oben ausrichten: ihre Kanten liegen auf einer Linie", align_two_shapes),
@@ -3000,6 +3001,55 @@ fn unsaved_warning(app: &mut App) -> (Vec<Event>, Check) {
     let check: Check = Box::new(move |_| {
         let msg = format!("sauber {clean}, geändert {dirty}, Frage beim Beispiel {asked}, beim neuen Job {asked_new}, „Nicht speichern“ {discard_ok}, ohne Änderung still {silent}, wieder sauber {back}, Eingabefeld vor der Frage weg {field_gone}");
         if clean && dirty && asked && asked_new && discard_ok && silent && back && field_gone {
+            Ok(msg)
+        } else {
+            Err(msg)
+        }
+    });
+    (vec![], check)
+}
+
+/// Unsaved work a program left behind is offered at the start; restored, it belongs to its file
+/// again but counts as unsaved, also after the first frames, and the copy it came from goes once
+/// this program's own copy of it is written (#94).
+fn restore_after_a_crash(app: &mut App) -> (Vec<Event>, Check) {
+    use crate::recovery::Store;
+    let dir = std::env::temp_dir().join(format!("cnccraft-selftest-recovery-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let store = Store::new(dir.clone());
+    let original = dir.join("Kiste.cnccraft");
+    // the program that ended without being asked: one rectangle, not saved
+    app.add_shape(shape_edit::Rect::new([50.0, 50.0], 10.0, 10.0));
+    let text = app.doc.to_file().unwrap_or_default();
+    app.new_job(app.doc.job.clone());
+    let gone = store.keep();
+    if let Ok(gone) = gone {
+        gone.write(text, Some(&original));
+        gone.end(true);
+    }
+    // this program starts
+    app.recovery = Some(store.clone());
+    app.keeper = store.keep().ok();
+    app.left_behind = store.left_behind();
+    let offered = app.left_behind.len() == 1 && app.left_behind[0].original.as_deref() == Some(original.as_path()) && app.modal_open();
+    let old_id = app.left_behind.first().map(|l| l.id.clone()).unwrap_or_default();
+    let left = std::mem::take(&mut app.left_behind);
+    if let Some(left) = left.into_iter().next() {
+        app.guarded(None, super::Pending::Restore(left));
+    }
+    let restored = app.doc.shapes.len() == 1 && app.path.as_deref() == Some(original.as_path()) && app.is_dirty() && app.unsaved.is_none();
+    // the program ends without being asked too: its own copy of the drawing is what is left
+    if let Some(keeper) = app.keeper.take() {
+        keeper.end(true);
+    }
+    let now_left = store.left_behind();
+    let taken_over = now_left.len() == 1 && now_left[0].id != old_id && now_left[0].original.as_deref() == Some(original.as_path()) && store.text(&now_left[0].id).is_ok_and(|t| cnc_core::document::Document::from_file(&t).is_ok_and(|d| d.shapes.len() == 1));
+    app.recovery = None;
+    let _ = std::fs::remove_dir_all(&dir);
+    let check: Check = Box::new(move |app| {
+        let still = app.is_dirty() && app.path.as_ref().is_some_and(|p| p.ends_with("Kiste.cnccraft"));
+        let msg = format!("angeboten {offered}, wiederhergestellt und ungespeichert {restored}, nach den ersten Bildern noch ungespeichert {still}, die alte Kopie durch die eigene ersetzt {taken_over}");
+        if offered && restored && still && taken_over {
             Ok(msg)
         } else {
             Err(msg)

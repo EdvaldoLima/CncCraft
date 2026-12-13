@@ -27,6 +27,7 @@ impl App {
                     Pending::Open => t!("Die andere Datei ersetzt die Zeichnung; ohne Speichern gehen die Änderungen verloren."),
                     Pending::OpenRecent(_) => t!("Die andere Datei ersetzt die Zeichnung; ohne Speichern gehen die Änderungen verloren."),
                     Pending::Example => t!("Das Beispiel ersetzt die Zeichnung; ohne Speichern gehen die Änderungen verloren."),
+                    Pending::Restore(_) => t!("Die Sicherung ersetzt die Zeichnung; ohne Speichern gehen die Änderungen verloren."),
                 };
                 ui.label(egui::RichText::new(ask).strong().color(ink()));
                 ui.label(egui::RichText::new(then).color(muted()));

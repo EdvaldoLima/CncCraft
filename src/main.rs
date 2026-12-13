@@ -31,6 +31,7 @@ mod lang;
 mod control;
 mod scripting;
 mod recording;
+mod recovery;
 mod plugin_editor;
 mod props;
 mod quit;

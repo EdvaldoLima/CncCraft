@@ -566,6 +566,15 @@ ersten Start eine Sicherheitswarnung; ohne Apple-Entwicklerkonto lässt sie sich
 <li><strong>Don't save:</strong> continues without saving; the changes are lost.</li>
 <li><strong>Cancel</strong> (or <kbd>Esc</kbd>): nothing happens, you keep working.</li>
 </ul></div>
+<h2>Autosave and restoring after a crash</h2>
+<div class="neu-box"><p>While the drawing has unsaved changes, CncCraft puts a copy of it aside every minute – in its own data folder, not in your project file, which stays as it is until you save. Saving, <strong>Don't save</strong>, opening another file or beginning a new job removes the copy again.</p>
+<p>If CncCraft ended without being closed – a crash, the program ended by force, a power cut – the next start asks <strong>“Restore unsaved work?”</strong>, with the file name and the time of the copy:</p>
+<ul>
+<li><strong>Restore:</strong> opens the drawing as it was in the copy. It belongs to its file again but counts as unsaved (●) until you save it; only then is the file on disk overwritten.</li>
+<li><strong>Discard:</strong> deletes the copy; its changes are lost.</li>
+<li>Closing the window with <strong>×</strong> decides nothing: the question comes again at the next start.</li>
+</ul>
+<p>If CncCraft runs more than once at the same time, each keeps its own copy; the copy of one that is still running is never offered to another.</p></div>
 <p>The [[hilfslinien|construction lines]] are saved with the project too, with their formulas, attached shapes and lock. The project is a text file in JSON format; older files with the earlier extension <code>.funke</code> can still be opened.</p>
 """,
         "body": """
@@ -586,6 +595,15 @@ ersten Start eine Sicherheitswarnung; ohne Apple-Entwicklerkonto lässt sie sich
 <li><strong>Nicht speichern:</strong> macht ohne Speichern weiter; die Änderungen gehen verloren.</li>
 <li><strong>Abbrechen</strong> (oder <kbd>Esc</kbd>): nichts passiert, Sie arbeiten weiter.</li>
 </ul></div>
+<h2>Automatisch sichern und nach einem Absturz wiederherstellen</h2>
+<div class="neu-box"><p>Solange die Zeichnung ungespeicherte Änderungen hat, legt CncCraft jede Minute eine Kopie davon beiseite – in seinem eigenen Datenordner, nicht in Ihrer Projektdatei, die bis zum Speichern bleibt, wie sie ist. Speichern, <strong>Nicht speichern</strong>, eine andere Datei öffnen oder einen neuen Job beginnen entfernt die Kopie wieder.</p>
+<p>Wurde CncCraft beendet, ohne geschlossen zu werden – ein Absturz, das Programm gewaltsam beendet, ein Stromausfall –, fragt der nächste Start <strong>„Ungesicherte Arbeit wiederherstellen?“</strong>, mit dem Dateinamen und der Zeit der Kopie:</p>
+<ul>
+<li><strong>Wiederherstellen:</strong> öffnet die Zeichnung so, wie sie in der Kopie war. Sie gehört wieder zu ihrer Datei, gilt aber als ungespeichert (●), bis Sie speichern; erst dann wird die Datei auf der Festplatte überschrieben.</li>
+<li><strong>Verwerfen:</strong> löscht die Kopie; ihre Änderungen sind verloren.</li>
+<li>Das Fenster mit <strong>×</strong> schließen entscheidet nichts: Die Frage kommt beim nächsten Start wieder.</li>
+</ul>
+<p>Läuft CncCraft mehrmals zugleich, hält jedes seine eigene Kopie; die Kopie eines, das noch läuft, wird keinem anderen angeboten.</p></div>
 <p>Mit dem Projekt werden auch die [[hilfslinien|Hilfslinien]] gespeichert, samt Formeln, angehängten Formen und Sperre. Das Projekt ist eine Textdatei im JSON-Format; ältere Dateien mit der früheren Endung <code>.funke</code> lassen sich weiterhin öffnen.</p>
 """,
     },

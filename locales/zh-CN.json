@@ -1572,5 +1572,13 @@
  "Wie breit jeder Steg ist: So viel bleibt quer über dem Buchstaben stehen. Zu schmal, und er bricht leicht.": "每个连接桥的宽度：横跨字母保留这么多材料。太窄容易断。",
  "Breite der Stege": "连接桥宽度",
  "Diese Schrift hat nur einen Schnitt – für Fett und Kursiv eine andere Schrift wählen": "此字体只有一种样式——如需粗体和斜体，请选择其他字体",
- "Zusätzlicher Abstand zwischen den Buchstaben, in Prozent der Höhe; unter 0 rücken sie zusammen. Die Pfeile ▲ ▼ und ↑ ↓ im Feld ändern ihn um 1 %, mit ⇧ um 10 %.": "字母之间额外的间距，以高度的百分比表示；小于 0 时字母靠得更近。▲ ▼ 按钮以及在字段中按 ↑ ↓ 每次改变 1 %，按住 ⇧ 每次改变 10 %。"
+ "Zusätzlicher Abstand zwischen den Buchstaben, in Prozent der Höhe; unter 0 rücken sie zusammen. Die Pfeile ▲ ▼ und ↑ ↓ im Feld ändern ihn um 1 %, mit ⇧ um 10 %.": "字母之间额外的间距，以高度的百分比表示；小于 0 时字母靠得更近。▲ ▼ 按钮以及在字段中按 ↑ ↓ 每次改变 1 %，按住 ⇧ 每次改变 10 %。",
+ "Ungesicherte Arbeit wiederherstellen?": "恢复未保存的工作？",
+ "CncCraft wurde beendet, bevor die Änderungen an „%{name}“ gespeichert waren.": "CncCraft 在保存对“%{name}”的更改之前就已退出。",
+ "Eine Sicherung vom %{time} ist vorhanden.": "有一份 %{time} 的备份。",
+ "Wiederherstellen": "恢复",
+ "Öffnet die gesicherte Zeichnung. Sie gilt als ungespeichert, bis sie gespeichert wird; die Datei auf der Festplatte bleibt bis dahin, wie sie war.": "打开备份的图形。在保存之前它视为未保存；在此之前磁盘上的文件保持原样。",
+ "Verwerfen": "丢弃",
+ "Löscht die Sicherung. Die Änderungen darin sind dann verloren.": "删除备份。其中的更改将丢失。",
+ "Die Sicherung ersetzt die Zeichnung; ohne Speichern gehen die Änderungen verloren.": "备份将替换当前图形；不保存的话，更改将丢失。"
 }

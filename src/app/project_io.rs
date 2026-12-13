@@ -52,28 +52,7 @@ impl App {
         let res = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|s| Document::from_file(&s).map_err(|e| e.to_string()));
         match res {
             Ok(loaded) => {
-                self.new_job(loaded.job.clone());
-                self.doc.restore(loaded);
-                // WHY: a file passed on may use plugins that are not installed here: their shapes
-                // stay as they were last drawn, and a notice asks, plugin by plugin, what to do
-                let missing = self.doc.missing_plugins();
-                self.plugins_missing = (!missing.is_empty()).then(|| crate::app::dialogs::PluginsMissing::new(missing, self.egui_ctx.clone()));
-                self.guide_selected = None;
-                self.guide_drag = None;
-                // pattern children are not saved (they are references to the source): rebuild them
-                // from each source and its pattern record now. Resolve the variables first so
-                // formula-based counts/distances build right away.
-                self.doc.derived.vars_resolved = self.doc.resolved_now();
-                let groups: Vec<Guid> = self.doc.patterns.iter().map(|p| p.group).collect();
-                for g in groups {
-                    self.regenerate_pattern(g);
-                }
-                self.image_textures.clear();
-                self.calibrate_mode = None;
-                self.vars_committed.clear();
-                self.var_name_drafts.clear();
-                self.var_events.clear();
-                self.vars_dirty = true;
+                self.take_document(loaded);
                 self.add_recent(&path);
                 self.path = Some(path);
                 self.mark_clean();
@@ -88,6 +67,32 @@ impl App {
                 self.open_failed = Some(failure);
             }
         }
+    }
+
+    /// Put a document read from a file in place of the one drawn (a new job: no history, no path).
+    pub(super) fn take_document(&mut self, loaded: Document) {
+        self.new_job(loaded.job.clone());
+        self.doc.restore(loaded);
+        // WHY: a file passed on may use plugins that are not installed here: their shapes
+        // stay as they were last drawn, and a notice asks, plugin by plugin, what to do
+        let missing = self.doc.missing_plugins();
+        self.plugins_missing = (!missing.is_empty()).then(|| crate::app::dialogs::PluginsMissing::new(missing, self.egui_ctx.clone()));
+        self.guide_selected = None;
+        self.guide_drag = None;
+        // pattern children are not saved (they are references to the source): rebuild them
+        // from each source and its pattern record now. Resolve the variables first so
+        // formula-based counts/distances build right away.
+        self.doc.derived.vars_resolved = self.doc.resolved_now();
+        let groups: Vec<Guid> = self.doc.patterns.iter().map(|p| p.group).collect();
+        for g in groups {
+            self.regenerate_pattern(g);
+        }
+        self.image_textures.clear();
+        self.calibrate_mode = None;
+        self.vars_committed.clear();
+        self.var_name_drafts.clear();
+        self.var_events.clear();
+        self.vars_dirty = true;
     }
 
     pub(super) fn export_choice(&self, indices: &[usize]) -> bool {

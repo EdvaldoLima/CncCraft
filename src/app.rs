@@ -275,6 +275,8 @@ pub(crate) enum Pending {
     /// Open a recently used project by its path.
     OpenRecent(PathBuf),
     Example,
+    /// Restore unsaved work a program left behind (#94).
+    Restore(crate::recovery::Left),
 }
 
 struct PpDialog {
@@ -355,6 +357,10 @@ const ANGLE_STEP: f64 = 15.0;
 /// PowerPoint, Keynote, Sketch, Affinity and Figma, where Shift constrains a drawn line to 45°
 /// increments. An angle step is always within 0°..90°.
 const LINE_ANGLE_STEP: f64 = 45.0;
+/// Every how many seconds unsaved work is kept aside (#94).
+// WHY fixed and not a setting: writing a copy in the background costs next to nothing, so there is
+// nothing to weigh, and a minute loses little after a crash
+const AUTOSAVE_SECS: f64 = 60.0;
 
 /// The width (screen px) of a selected shape's solid outline (rings and open vectors). A picked or
 /// hovered part of it is drawn at this same width, in another colour — it never gets thicker.
@@ -571,6 +577,16 @@ pub struct App {
     dirty_news: std::sync::mpsc::Receiver<cnc_core::history::Change>,
     /// Take the saved text again after the next frame: the first frame may settle values (variables, constraints).
     rebase: bool,
+    /// The folder where unsaved work is kept aside (#94); none in the screenshot and self-test runs.
+    recovery: Option<crate::recovery::Store>,
+    /// This program's copy of the unsaved work, written in the background.
+    keeper: Option<crate::recovery::Keeper>,
+    /// Copies left by a program that ended without being asked, offered back at the start.
+    left_behind: Vec<crate::recovery::Left>,
+    /// When the copy was last looked at (seconds of the app's clock).
+    autosave_checked: f64,
+    /// The project text last kept aside, so an unchanged drawing is not written again.
+    autosaved: Option<String>,
     /// The export is asking how to save toolpaths that need more than one tool: their positions.
     /// With several tools: one file per tool (a ZIP) instead of everything in one file.
     export_per_tool: bool,
@@ -919,6 +935,11 @@ impl App {
             dirty_checked: 0.0,
             dirty_news: std::sync::mpsc::channel().1,
             rebase: false,
+            recovery: None,
+            keeper: None,
+            left_behind: Vec::new(),
+            autosave_checked: 0.0,
+            autosaved: None,
             export_per_tool: cc.storage.and_then(|s| s.get_string("cnccraft_export_per_tool")).is_some_and(|v| v == "true"),
             export_dialog: false,
             export_file: false,
@@ -1237,6 +1258,15 @@ impl App {
             }
         }
         app.mark_clean();
+        // unsaved work a program left behind is offered back, and this one keeps its own (#94);
+        // WHY not in the screenshot and self-test runs: they must neither find nor leave copies
+        if app.shot.is_none() && app.selftest.is_none() {
+            app.recovery = eframe::storage_dir("CncCraft").map(|d| crate::recovery::Store::new(d.join("recovery")));
+            if let Some(store) = &app.recovery {
+                app.left_behind = store.left_behind();
+                app.keeper = store.keep().ok();
+            }
+        }
         // look for a newer release in the background (not in the screenshot or self-test runs,
         // and not when the user turned it off in the update dialog)
         if update::checks_at_start(app.update_on_start, app.shot.is_some(), app.selftest.is_some()) {
@@ -1387,6 +1417,42 @@ impl App {
         self.discard = false;
         self.dirty_shown = false;
         self.rebase = true;
+        self.forget_autosave();
+    }
+
+    /// The copy of the unsaved work is of no use any more: the drawing is saved, opened or new.
+    fn forget_autosave(&mut self) {
+        if self.autosaved.take().is_some() {
+            if let Some(keeper) = &self.keeper {
+                keeper.clear();
+            }
+        }
+    }
+
+    /// Keep the unsaved work aside every few minutes (#94), in the background. `now` is the app's
+    /// clock in seconds.
+    fn autosave(&mut self, now: f64) {
+        if self.keeper.is_none() || now - self.autosave_checked < AUTOSAVE_SECS {
+            return;
+        }
+        self.autosave_checked = now;
+        if !self.is_dirty() {
+            // WHY: changes taken back by hand leave nothing to restore
+            self.forget_autosave();
+            return;
+        }
+        self.keep_aside();
+    }
+
+    /// Write the drawing as it is now to this program's copy, if it changed since the last one.
+    fn keep_aside(&mut self) {
+        let Some(keeper) = &self.keeper else { return };
+        // WHY the checked text: a copy that can't be read back would be of no use at the next start
+        let Ok(text) = self.doc.to_file() else { return };
+        if self.autosaved.as_ref() != Some(&text) {
+            keeper.write(text.clone(), self.path.as_deref());
+            self.autosaved = Some(text);
+        }
     }
 
     /// Whether the document changed since it was last saved, opened or created.
@@ -1401,6 +1467,11 @@ impl App {
         self.dirty_checked = now;
         self.dirty_shown = self.is_dirty();
         crate::quit::set_dirty(self.dirty_shown || self.plugin_window.unsaved());
+        // WHY at once and not at the next copy: changes taken back by hand let the system quit the
+        // program without asking it, and a copy still there would be offered as lost work
+        if !self.dirty_shown {
+            self.forget_autosave();
+        }
     }
 
     /// Look at once whether there are unsaved changes when the history told of a change or the
@@ -1454,6 +1525,7 @@ impl App {
                 self.start_page = false;
             }
             Pending::Example => self.load_example(),
+            Pending::Restore(left) => self.restore_left(left),
         }
         if !was_close {
             // leaving things as they are (a cancelled window) keeps the warning for later
@@ -1463,7 +1535,7 @@ impl App {
 
     /// A window that asks something and must be answered first is open.
     pub(super) fn modal_open(&self) -> bool {
-        self.unsaved.is_some() || self.after_thumb.is_some() || self.export_dialog || self.export_file || self.job_dialog.is_some() || self.about || self.calibrate_mode.as_ref().is_some_and(|m| m.second.is_some())
+        self.unsaved.is_some() || !self.left_behind.is_empty() || self.after_thumb.is_some() || self.export_dialog || self.export_file || self.job_dialog.is_some() || self.about || self.calibrate_mode.as_ref().is_some_and(|m| m.second.is_some())
     }
 
     /// Drop everything that is being typed or drawn, and the pop-ups: the floating value fields and
@@ -3334,6 +3406,18 @@ impl eframe::App for App {
         }
     }
 
+    /// The program ends as asked: the copy of the unsaved work goes, unless the changes are still
+    /// there (they were neither saved nor given up), then it stays for the next start.
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        let keep = self.is_dirty();
+        if keep {
+            self.keep_aside();
+        }
+        if let Some(keeper) = self.keeper.take() {
+            keeper.end(keep);
+        }
+    }
+
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         // WHY: the file window runs on a thread of its own (see `file_ask`), so it can't block the
         // frame loop; it blocks the user instead: while it is open no click or key reaches the app,
@@ -3424,6 +3508,7 @@ impl eframe::App for App {
         if now - self.dirty_checked > 0.5 {
             self.refresh_dirty(now);
         }
+        self.autosave(now);
         // "Quit" from the Dock (or ⌘Q) was held back by the system because of unsaved changes
         if crate::quit::take_request() && self.shot.is_none() && self.selftest.is_none() {
             if self.plugins_hold_quit() {
@@ -3499,6 +3584,7 @@ impl eframe::App for App {
         self.export_dialog_ui(ctx);
         self.export_file_ui(ctx);
         self.unsaved_ui(ctx);
+        self.recovery_ui(ctx);
         self.about_ui(ctx);
         self.update_ui(ctx);
         self.script_ui(ctx);

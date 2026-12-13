@@ -1572,5 +1572,13 @@
  "Wie breit jeder Steg ist: So viel bleibt quer über dem Buchstaben stehen. Zu schmal, und er bricht leicht.": "How wide each bridge is: this much is left standing across the letter. Too narrow, and it breaks easily.",
  "Breite der Stege": "Bridge width",
  "Diese Schrift hat nur einen Schnitt – für Fett und Kursiv eine andere Schrift wählen": "This font has one style only – choose another font for bold and italic",
- "Zusätzlicher Abstand zwischen den Buchstaben, in Prozent der Höhe; unter 0 rücken sie zusammen. Die Pfeile ▲ ▼ und ↑ ↓ im Feld ändern ihn um 1 %, mit ⇧ um 10 %.": "Extra room between the letters, as a percentage of the height; below 0 they move closer together. The arrows ▲ ▼ and ↑ ↓ in the field change it by 1 %, with ⇧ by 10 %."
+ "Zusätzlicher Abstand zwischen den Buchstaben, in Prozent der Höhe; unter 0 rücken sie zusammen. Die Pfeile ▲ ▼ und ↑ ↓ im Feld ändern ihn um 1 %, mit ⇧ um 10 %.": "Extra room between the letters, as a percentage of the height; below 0 they move closer together. The arrows ▲ ▼ and ↑ ↓ in the field change it by 1 %, with ⇧ by 10 %.",
+ "Ungesicherte Arbeit wiederherstellen?": "Restore unsaved work?",
+ "CncCraft wurde beendet, bevor die Änderungen an „%{name}“ gespeichert waren.": "CncCraft ended before the changes to “%{name}” were saved.",
+ "Eine Sicherung vom %{time} ist vorhanden.": "A backup from %{time} is available.",
+ "Wiederherstellen": "Restore",
+ "Öffnet die gesicherte Zeichnung. Sie gilt als ungespeichert, bis sie gespeichert wird; die Datei auf der Festplatte bleibt bis dahin, wie sie war.": "Opens the backed-up drawing. It counts as unsaved until you save it; the file on disk stays as it was until then.",
+ "Verwerfen": "Discard",
+ "Löscht die Sicherung. Die Änderungen darin sind dann verloren.": "Deletes the backup. The changes in it will be lost.",
+ "Die Sicherung ersetzt die Zeichnung; ohne Speichern gehen die Änderungen verloren.": "The backup replaces the drawing; without saving, the changes will be lost."
 }

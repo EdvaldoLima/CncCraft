@@ -140,6 +140,15 @@
 <li><strong>Nicht speichern:</strong> macht ohne Speichern weiter; die Änderungen gehen verloren.</li>
 <li><strong>Abbrechen</strong> (oder <kbd>Esc</kbd>): nichts passiert, Sie arbeiten weiter.</li>
 </ul></div>
+<h2>Automatisch sichern und nach einem Absturz wiederherstellen</h2>
+<div class="neu-box"><p>Solange die Zeichnung ungespeicherte Änderungen hat, legt CncCraft jede Minute eine Kopie davon beiseite – in seinem eigenen Datenordner, nicht in Ihrer Projektdatei, die bis zum Speichern bleibt, wie sie ist. Speichern, <strong>Nicht speichern</strong>, eine andere Datei öffnen oder einen neuen Job beginnen entfernt die Kopie wieder.</p>
+<p>Wurde CncCraft beendet, ohne geschlossen zu werden – ein Absturz, das Programm gewaltsam beendet, ein Stromausfall –, fragt der nächste Start <strong>„Ungesicherte Arbeit wiederherstellen?“</strong>, mit dem Dateinamen und der Zeit der Kopie:</p>
+<ul>
+<li><strong>Wiederherstellen:</strong> öffnet die Zeichnung so, wie sie in der Kopie war. Sie gehört wieder zu ihrer Datei, gilt aber als ungespeichert (●), bis Sie speichern; erst dann wird die Datei auf der Festplatte überschrieben.</li>
+<li><strong>Verwerfen:</strong> löscht die Kopie; ihre Änderungen sind verloren.</li>
+<li>Das Fenster mit <strong>×</strong> schließen entscheidet nichts: Die Frage kommt beim nächsten Start wieder.</li>
+</ul>
+<p>Läuft CncCraft mehrmals zugleich, hält jedes seine eigene Kopie; die Kopie eines, das noch läuft, wird keinem anderen angeboten.</p></div>
 <p>Mit dem Projekt werden auch die <a href="../../../../hilfe/Help/page/hilfslinien/index.html">Hilfslinien</a> gespeichert, samt Formeln, angehängten Formen und Sperre. Das Projekt ist eine Textdatei im JSON-Format; ältere Dateien mit der früheren Endung <code>.funke</code> lassen sich weiterhin öffnen.</p>
 </article><div class="blaettern"><a href="../../../../hilfe/Help/page/tastenkuerzel/index.html"><small>Zurück</small>Tastenkürzel</a><a class="weiter" href="../../../../hilfe/Help/page/rueckgaengig-wiederholen/index.html"><small>Weiter</small>Rückgängig und Wiederholen</a></div></main></div><footer class="fuss"><div class="innen">
 <div><strong>CncCraft</strong> · Entwerfen, Werkzeugwege berechnen, fräsen.</div>
