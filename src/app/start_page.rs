@@ -112,7 +112,13 @@ impl App {
                         }
                     }
                     p.text(Pos2::new(r.center().x, r.top() + 110.0), Align2::CENTER_CENTER, title, FontId::proportional(16.0), ink());
-                    p.text(Pos2::new(r.center().x, r.top() + 135.0), Align2::CENTER_CENTER, sub, FontId::proportional(11.5), muted());
+                    // Translations can be wider than the German source. Keep the subtitle inside
+                    // the card and centre each wrapped line instead of painting one unbounded row.
+                    let mut sub_job = egui::text::LayoutJob::simple(sub.to_string(), FontId::proportional(11.5), muted(), r.width() - 24.0);
+                    sub_job.halign = egui::Align::Center;
+                    sub_job.wrap.max_rows = 2;
+                    let sub = p.layout_job(sub_job);
+                    p.galley(Pos2::new(r.center().x - sub.size().x / 2.0, r.top() + 128.0), sub, muted());
                     if resp.clicked() {
                         match which {
                             0 => self.guarded(None, Pending::NewJob),
