@@ -118,7 +118,7 @@ impl App {
                     sub_job.halign = egui::Align::Center;
                     sub_job.wrap.max_rows = 2;
                     let sub = p.layout_job(sub_job);
-                    p.galley(Pos2::new(r.center().x - sub.size().x / 2.0, r.top() + 128.0), sub, muted());
+                    p.with_clip_rect(r.shrink(12.0)).galley(Pos2::new(r.center().x, r.top() + 128.0), sub, muted());
                     if resp.clicked() {
                         match which {
                             0 => self.guarded(None, Pending::NewJob),
