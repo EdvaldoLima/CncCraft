@@ -10,6 +10,7 @@ pub(in crate::app) fn written_at(at: std::time::SystemTime, lang: crate::lang::L
     let format = match lang {
         crate::lang::Lang::De => "%d.%m.%Y, %H:%M",
         crate::lang::Lang::En => "%Y-%m-%d, %H:%M",
+        crate::lang::Lang::PtBr => "%d/%m/%Y %H:%M",
         crate::lang::Lang::Zh => "%Y年%m月%d日 %H:%M",
     };
     at.format(format).to_string()
@@ -105,6 +106,7 @@ mod tests {
         let local: chrono::DateTime<chrono::Local> = at.into();
         assert_eq!(written_at(at, crate::lang::Lang::De), local.format("%d.%m.%Y, %H:%M").to_string());
         assert_eq!(written_at(at, crate::lang::Lang::En), local.format("%Y-%m-%d, %H:%M").to_string());
+        assert_eq!(written_at(at, crate::lang::Lang::PtBr), local.format("%d/%m/%Y %H:%M").to_string());
         assert!(written_at(at, crate::lang::Lang::Zh).contains('年'));
     }
 }

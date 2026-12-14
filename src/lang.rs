@@ -6,17 +6,20 @@
 pub enum Lang {
     De,
     En,
+    /// Brazilian Portuguese.
+    PtBr,
     /// Simplified Chinese.
     Zh,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 3] = [Lang::De, Lang::En, Lang::Zh];
+    pub const ALL: [Lang; 4] = [Lang::De, Lang::En, Lang::PtBr, Lang::Zh];
 
     pub fn code(self) -> &'static str {
         match self {
             Lang::De => "de",
             Lang::En => "en",
+            Lang::PtBr => "pt-BR",
             Lang::Zh => "zh-CN",
         }
     }
@@ -26,6 +29,7 @@ impl Lang {
         match self {
             Lang::De => "DE",
             Lang::En => "EN",
+            Lang::PtBr => "PT",
             Lang::Zh => "中文",
         }
     }
@@ -35,6 +39,7 @@ impl Lang {
         match self {
             Lang::De => "Deutsch",
             Lang::En => "English",
+            Lang::PtBr => "Português (Brasil)",
             Lang::Zh => "简体中文",
         }
     }
@@ -42,6 +47,11 @@ impl Lang {
     pub fn from_code(code: &str) -> Option<Lang> {
         let code = code.to_ascii_lowercase().replace('_', "-");
         let base = code.split('-').next().unwrap_or("");
+        if base == "pt" {
+            // WHY: Brazilian Portuguese is the Portuguese variant we ship; it is more useful than
+            // falling back to English for other Portuguese locales or a bare `pt`.
+            return Some(Lang::PtBr);
+        }
         if base == "zh" {
             // WHY: Taiwan, Hong Kong and Macao write traditional characters, which our simplified
             // texts are not; English serves them better
@@ -73,8 +83,8 @@ impl Lang {
         // WHY: the English site is the root, the German one is the same tree under `de/`
         let prefix = match self {
             Lang::De => "de/",
-            // WHY: the website has no Chinese pages; the English ones are the nearest
-            Lang::En | Lang::Zh => "",
+            // WHY: the website has no Portuguese or Chinese pages; the English ones are the nearest
+            Lang::En | Lang::PtBr | Lang::Zh => "",
         };
         format!("https://freegroup.github.io/CncCraft/{prefix}{path}")
     }
@@ -133,6 +143,8 @@ mod tests {
         let page = "hilfe/Help/page/home/index.html";
         assert_eq!(Lang::De.site_url(page), "https://freegroup.github.io/CncCraft/de/hilfe/Help/page/home/index.html");
         assert_eq!(Lang::En.site_url(page), "https://freegroup.github.io/CncCraft/hilfe/Help/page/home/index.html");
+        assert_eq!(Lang::PtBr.site_url(page), "https://freegroup.github.io/CncCraft/hilfe/Help/page/home/index.html");
+        assert_eq!(Lang::Zh.site_url(page), "https://freegroup.github.io/CncCraft/hilfe/Help/page/home/index.html");
     }
 
     #[test]
@@ -141,6 +153,9 @@ mod tests {
         assert_eq!(Lang::of_locale(Some("en_US")), Lang::En);
         assert_eq!(Lang::of_locale(Some("fr-FR")), Lang::En);
         assert_eq!(Lang::of_locale(None), Lang::En);
+        assert_eq!(Lang::of_locale(Some("pt-BR")), Lang::PtBr);
+        assert_eq!(Lang::of_locale(Some("pt_BR.UTF-8")), Lang::PtBr);
+        assert_eq!(Lang::of_locale(Some("pt")), Lang::PtBr);
         assert_eq!(Lang::of_locale(Some("zh-CN")), Lang::Zh);
         assert_eq!(Lang::of_locale(Some("zh_Hans_CN")), Lang::Zh);
         assert_eq!(Lang::of_locale(Some("zh-SG")), Lang::Zh);
@@ -172,27 +187,30 @@ mod tests {
     }
 
     #[test]
-    fn chinese_has_every_text_english_has_with_the_same_placeholders() {
+    fn every_translation_has_every_text_english_has_with_the_same_placeholders() {
         let english = translations("en");
-        let chinese = translations("zh-CN");
-        let mut wrong: Vec<String> = english
-            .keys()
-            .filter_map(|key| match chinese.get(key).and_then(|v| v.as_str()) {
-                None => Some(format!("missing: {key:?}")),
-                Some(zh) if placeholders(zh) != placeholders(key) => Some(format!("placeholders: {key:?} -> {zh:?}")),
-                Some(zh) if key.ends_with('\n') != zh.ends_with('\n') => Some(format!("line end: {key:?} -> {zh:?}")),
-                _ => None,
-            })
-            .collect();
-        wrong.sort();
-        assert!(wrong.is_empty(), "{} Chinese texts wrong:\n{}", wrong.len(), wrong.join("\n"));
+        for code in ["pt-BR", "zh-CN"] {
+            let translated = translations(code);
+            let mut wrong: Vec<String> = english
+                .keys()
+                .filter_map(|key| match translated.get(key).and_then(|v| v.as_str()) {
+                    None => Some(format!("missing: {key:?}")),
+                    Some(text) if placeholders(text) != placeholders(key) => Some(format!("placeholders: {key:?} -> {text:?}")),
+                    Some(text) if key.ends_with('\n') != text.ends_with('\n') => Some(format!("line end: {key:?} -> {text:?}")),
+                    _ => None,
+                })
+                .chain(translated.keys().filter(|key| !english.contains_key(*key)).map(|key| format!("unexpected: {key:?}")))
+                .collect();
+            wrong.sort();
+            assert!(wrong.is_empty(), "{} {code} texts wrong:\n{}", wrong.len(), wrong.join("\n"));
+        }
     }
 
     #[test]
     fn no_translation_file_has_a_text_twice() {
         // WHY line by line: a JSON map keeps only the last of two equal keys, so the earlier
         // translation is silently lost; the files hold one text per line
-        for code in ["en", "zh-CN"] {
+        for code in ["en", "pt-BR", "zh-CN"] {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("locales/{code}.json"));
             let mut seen = std::collections::HashSet::new();
             let mut twice = vec![];
