@@ -35,7 +35,7 @@
 | **Simulation** | Real-time 3D milling preview (1/60× to 60×) with the cutter shown in place |
 | **Capture** | Trace an object's outline with the camera on a printed calibration sheet |
 | **Output** | G-Code for GRBL and custom post-processors, DXF (R12 / R14) and SVG export |
-| **Comfort** | Undo / redo, light and dark theme, English, German and Chinese, automation from the script window |
+| **Comfort** | Undo / redo, light and dark theme, English, German, Brazilian Portuguese and Chinese, automation from the script window |
 
 ## Plugins & gallery
 
